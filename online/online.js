@@ -1,0 +1,427 @@
+// Mahjong Alung Online: lobby dengan kode meja, ruang tunggu, dan permainan bersama.
+// Browser room master menjadi "tuan rumah": menjalankan Round + bot, lalu membagikan
+// keadaan publik ke semua pemain dan tangan pribadi hanya ke pemiliknya (priv/<kode>/<uid>).
+import { Round, newMatch, applyResult } from '../js/rules.js';
+import { kindOf, tileName } from '../js/tiles.js';
+import * as UI from '../js/ui.js';
+import * as Sound from '../js/sound.js';
+import { decide } from '../js/bot/brain.js';
+import { connect, isLocal } from './net.js';
+
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
+const BOT_DELAY = 1100;
+
+let net = null, code = null, room = null, mySeat = -1, isHost = false;
+let pub = null, priv = null;
+const unsubs = [];
+const ui = { req: null, reqId: null, selected: null, fresh: null, level: 'sedang', marks: null };
+
+// ---------- Awal ----------
+UI.initArt();
+document.body.classList.add('big'); // kartu besar seperti game utama
+document.addEventListener('pointerdown', () => Sound.unlock(), { passive: true });
+$('ol-name').value = localStorage.getItem('mjonline.name') || '';
+const urlCode = new URLSearchParams(location.search).get('meja');
+if (urlCode) $('ol-code').value = urlCode.toUpperCase();
+status(isLocal() ? 'Mode uji lokal (Firebase belum diatur): buka beberapa tab untuk mencoba.' : '');
+
+function status(t) { $('ol-status').textContent = t; }
+function myName() {
+  const n = $('ol-name').value.trim().slice(0, 12);
+  if (n) localStorage.setItem('mjonline.name', n);
+  return n;
+}
+async function ensureNet() {
+  if (!net) { status('Menyambung…'); net = await connect(); status(isLocal() ? 'Mode uji lokal.' : ''); }
+  return net;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ol]');
+  if (!b) return;
+  const a = b.dataset.ol;
+  try {
+    if (a === 'create') await createRoom();
+    if (a === 'join') await joinRoom($('ol-code').value.trim().toUpperCase());
+    if (a === 'start') await hostStart();
+    if (a === 'share') share();
+    if (a === 'leave') await leave();
+  } catch (err) {
+    console.error(err);
+    status('Gagal: ' + (err.message || err));
+  }
+});
+
+$('ol-level').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (b && isHost) net.update(`rooms/${code}/meta`, { level: b.dataset.v });
+});
+
+// ---------- Lobby ----------
+async function createRoom() {
+  const name = myName();
+  if (!name) return status('Isi namamu dulu.');
+  await ensureNet();
+  const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c;
+  do c = Array.from({ length: 4 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
+  while (await net.get(`rooms/${c}/meta`));
+  await net.set(`rooms/${c}/meta`, { host: net.uid, status: 'lobby', level: 'sedang', created: Date.now() });
+  await net.set(`rooms/${c}/players/0`, { uid: net.uid, name });
+  Sound.say('Meja dibuat');
+  enterRoom(c);
+}
+
+async function joinRoom(c) {
+  const name = myName();
+  if (!name) return status('Isi namamu dulu.');
+  if (!/^[A-Z0-9]{4}$/.test(c)) return status('Kode meja harus 4 huruf/angka.');
+  await ensureNet();
+  const meta = await net.get(`rooms/${c}/meta`);
+  if (!meta || meta.status === 'closed') return status('Meja tidak ditemukan.');
+  const players = (await net.get(`rooms/${c}/players`)) || {};
+  let seat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid);
+  if (seat === undefined) {
+    if (meta.status !== 'lobby') return status('Permainan di meja ini sudah dimulai.');
+    seat = [0, 1, 2, 3].find((s) => !players[s]);
+    if (seat === undefined) return status('Meja sudah penuh (4 orang).');
+    await net.set(`rooms/${c}/players/${seat}`, { uid: net.uid, name });
+  }
+  Sound.say('Selamat bergabung');
+  enterRoom(c);
+}
+
+function enterRoom(c) {
+  code = c;
+  const p = new URLSearchParams(location.search).get('p');
+  history.replaceState(null, '', `?meja=${c}${isLocal() ? '&lokal=1' : ''}${p ? '&p=' + p : ''}`);
+  unsubs.push(net.on(`rooms/${c}`, onRoom));
+  unsubs.push(net.on(`priv/${c}/${net.uid}`, (v) => { priv = v ? JSON.parse(v) : null; renderGame(); }));
+}
+
+function share() {
+  const url = `${location.origin}${location.pathname}?meja=${code}`;
+  const text = `Ayo main Mahjong Alung! Kode meja: ${code}`;
+  if (navigator.share) navigator.share({ title: 'Mahjong Alung', text, url }).catch(() => {});
+  else navigator.clipboard?.writeText(`${text} ${url}`).then(() => UI.toast('Link disalin'));
+}
+
+async function leave() {
+  if (isHost) await net.update(`rooms/${code}/meta`, { status: 'closed' });
+  else if (room?.meta?.status === 'lobby' && mySeat >= 0) await net.remove(`rooms/${code}/players/${mySeat}`);
+  unsubs.splice(0).forEach((u) => u());
+  code = null; room = null; pub = null; priv = null; H = null;
+  history.replaceState(null, '', location.pathname);
+  UI.showScreen('screen-menu');
+}
+
+function onRoom(r) {
+  room = r;
+  if (!r || !r.meta) return;
+  if (r.meta.status === 'closed') { UI.toast('Room master menutup meja', 2000); leave(); return; }
+  const players = r.players || {};
+  mySeat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid) ?? -1;
+  isHost = r.meta.host === net.uid;
+  ui.level = r.meta.level || 'sedang';
+  if (isHost && !hostListening) listenActions();
+  if (r.meta.status === 'lobby') return renderLobby(players);
+  pub = r.state ? JSON.parse(r.state) : null;
+  if (isHost && !H) hostResume();
+  UI.showScreen('screen-game');
+  renderGame();
+}
+
+function renderLobby(players) {
+  UI.showScreen('screen-lobby');
+  $('ol-roomcode').textContent = code;
+  $('ol-players').innerHTML = [0, 1, 2, 3].map((s) => {
+    const p = players[s];
+    if (!p) return `<li class="bot"><span>🤖 ${BOTS[s - 1]?.[0] || 'Bot'}</span><span class="tag">kursi kosong → bot</span></li>`;
+    const tags = [s === 0 ? 'room master' : '', p.uid === net.uid ? 'kamu' : ''].filter(Boolean).join(' · ');
+    return `<li class="${p.uid === net.uid ? 'me' : ''}"><span>${escapeHTML(p.name)}</span><span class="tag">${tags}</span></li>`;
+  }).join('');
+  $('ol-hostbox').hidden = !isHost;
+  $('ol-wait').hidden = isHost;
+  document.querySelectorAll('#ol-level button').forEach((b) => b.classList.toggle('on', b.dataset.v === ui.level));
+}
+
+const escapeHTML = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Tuan rumah (room master) ----------
+let H = null; // { round, match, names, humans: {seat: uid}, busy }
+let hostListening = false;
+const isHuman = (s) => H && H.humans[s] !== undefined;
+
+function listenActions() {
+  hostListening = true;
+  unsubs.push(net.on(`rooms/${code}/actions`, (acts) => { if (acts) onActions(acts); }));
+}
+
+async function hostStart() {
+  if (!isHost || room?.meta?.status !== 'lobby') return; // hanya room master, sekali
+  const players = room.players || {};
+  const humans = {};
+  for (let s = 0; s < 4; s++) if (players[s]) humans[s] = players[s].uid;
+  const names = [0, 1, 2, 3].map((s) => players[s]?.name || BOTS[s - 1][0]);
+  H = { match: newMatch('endless'), names, humans, round: null, busy: false };
+  await net.update(`rooms/${code}/meta`, { status: 'playing' });
+  newRound();
+}
+
+// Kalau halaman room master dimuat ulang di tengah permainan, lanjutkan dari simpanan lokal.
+function hostResume() {
+  try {
+    const s = JSON.parse(localStorage.getItem('mjonline.host.' + code));
+    if (!s) return;
+    H = { ...s, round: Round.fromJSON(s.round), busy: false };
+    pump();
+  } catch { H = null; }
+}
+
+function newRound() {
+  for (let s = 0; s < 4; s++) if (H.match.chips[s] <= 0 && !isHuman(s)) H.match.chips[s] = 300;
+  H.roundNo = (H.roundNo || 0) + 1;
+  H.round = new Round({ dealer: H.match.dealer, roundWind: H.match.roundWind }).start();
+  publish();
+  pump();
+}
+
+function reqId() { return `${H.match.handNo}-${H.round.log.length}`; }
+
+function publish() {
+  const r = H.round;
+  const end = r.phase === 'end';
+  const state = {
+    names: H.names, roundNo: H.roundNo, reqId: reqId(),
+    match: { chips: H.match.chips, handNo: H.match.handNo, roundWind: H.match.roundWind, dealer: H.match.dealer },
+    melds: r.melds, flowers: r.flowers, discards: r.discards, discardLog: r.discardLog,
+    handCounts: r.hands.map((h) => h.length), wallCount: r.wall.length, turn: r.turn, phase: r.phase,
+    dealer: r.dealer, roundWind: r.roundWind, bonus: r.bonus, log: r.log.slice(-30), logLen: r.log.length,
+    result: end ? r.result : null, hands: end ? r.hands : null,
+  };
+  net.set(`rooms/${code}/state`, JSON.stringify(state));
+  const pend = new Map(r.pending().map((p) => [p.seat, p]));
+  const id = reqId();
+  for (const [s, uid] of Object.entries(H.humans)) {
+    const p = pend.get(Number(s));
+    net.set(`priv/${code}/${uid}`, JSON.stringify({
+      hand: r.hands[s], drawn: r.turn === Number(s) ? r.drawn : null,
+      req: p ? { type: p.type, options: p.options } : null, reqId: p ? id : null,
+    }));
+  }
+  try { localStorage.setItem('mjonline.host.' + code, JSON.stringify({ match: H.match, names: H.names, humans: H.humans, roundNo: H.roundNo, round: r.toJSON() })); } catch { /* penuh */ }
+}
+
+async function pump() {
+  if (!H || H.busy) return;
+  H.busy = true;
+  try {
+    while (H.round.phase !== 'end') {
+      const pend = H.round.pending();
+      const bots = pend.filter((p) => !isHuman(p.seat));
+      if (!bots.length) break; // tunggu jawaban pemain manusia
+      if (H.round.phase === 'turn') await sleep(BOT_DELAY);
+      if (H.round.pending()[0]?.seat !== bots[0].seat && H.round.phase === 'turn') continue;
+      for (const p of bots) {
+        if (H.round.phase === 'end' || !H.round.pending().some((q) => q.seat === p.seat)) continue;
+        const style = BOTS[p.seat - 1]?.[1];
+        H.round.act(p.seat, decide(H.round.viewFor(p.seat), p, { level: ui.level, style, budgetMs: 150 }));
+      }
+      publish();
+      if (H.round.phase === 'claim' && H.round.claim && H.round.claim.opts.size) await sleep(250);
+    }
+    if (H.round.phase === 'end' && !H.round.result.applied) {
+      applyResult(H.match, H.round.result);
+      H.round.result.applied = true;
+    }
+    publish();
+  } finally {
+    H.busy = false;
+  }
+}
+
+async function onActions(acts) {
+  if (!H) return;
+  for (const [key, a] of Object.entries(acts)) {
+    net.remove(`rooms/${code}/actions/${key}`);
+    if (a.next && H.round.phase === 'end' && a.uid === net.uid) { newRound(); continue; }
+    const seat = Number(Object.keys(H.humans).find((s) => H.humans[s] === a.uid));
+    if (Number.isNaN(seat) || a.reqId !== reqId()) continue; // aksi basi / bukan miliknya
+    if (!H.round.pending().some((p) => p.seat === seat)) continue;
+    try { H.round.act(seat, a.action); } catch (err) { console.warn('aksi ditolak', err); }
+  }
+  publish();
+  pump();
+}
+
+// ---------- Tampilan pemain ----------
+// Keadaan publik diputar supaya kursiku selalu di bawah (indeks 0).
+function displayRound() {
+  const me = mySeat;
+  const rel = (s) => (s - me + 4) % 4;
+  const rot = (arr) => [0, 1, 2, 3].map((i) => arr[(me + i) % 4]);
+  const counts = rot(pub.handCounts);
+  return {
+    hands: [priv?.hand || [], ...[1, 2, 3].map((i) => new Array(counts[i]).fill(-1))],
+    melds: rot(pub.melds), flowers: rot(pub.flowers), discards: rot(pub.discards),
+    discardLog: pub.discardLog.map((d) => ({ ...d, seat: rel(d.seat) })),
+    wall: { length: pub.wallCount }, phase: pub.phase, turn: rel(pub.turn), drawn: priv?.drawn ?? null,
+    dealer: rel(pub.dealer), roundWind: pub.roundWind, bonus: rot(pub.bonus),
+    seatWind: (s) => ((s + me) - pub.dealer + 4) % 4,
+  };
+}
+
+let lastLogLen = 0, lastRound = -1;
+function renderGame() {
+  if (!pub || mySeat < 0 || !room || room.meta.status !== 'playing') return;
+  for (let i = 0; i < 4; i++) UI.PLAYERS[i].name = i === 0 ? 'Kamu' : pub.names[(mySeat + i) % 4];
+  const dr = displayRound();
+  const dm = { chips: [0, 1, 2, 3].map((i) => pub.match.chips[(mySeat + i) % 4]), handNo: pub.match.handNo };
+  // peristiwa baru: suara & animasi buangan
+  const fresh = {};
+  if (pub.roundNo !== lastRound) { lastRound = pub.roundNo; lastLogLen = pub.logLen; UI.closeModal(); }
+  const newEvents = pub.log.slice(Math.max(0, pub.log.length - (pub.logLen - lastLogLen)));
+  lastLogLen = pub.logLen;
+  for (const e of newEvents) announce(e, fresh);
+  ui.fresh = fresh;
+  // tampilkan pilihan hanya kalau data pribadi cocok dengan giliran yang sedang berlaku di meja
+  const valid = priv?.req && priv.reqId === pub.reqId && priv.reqId !== ui.answered;
+  const newReq = valid && priv.reqId !== ui.reqId;
+  ui.req = valid ? priv.req : null;
+  if (valid) ui.reqId = priv.reqId;
+  if (newReq) { ui.selected = null; alertReq(ui.req); }
+  UI.render(dr, dm, ui);
+  renderActions();
+  if (pub.phase === 'end' && pub.result && !UI.modalOpen()) showResult();
+}
+
+function announce(e, fresh) {
+  const who = e.seat === mySeat ? 'Kamu' : pub.names[e.seat];
+  if (e.type === 'discard') {
+    fresh.discard = e.tile;
+    Sound.play('tile');
+    if (e.seat !== mySeat) Sound.say(tileName(kindOf(e.tile)).toLowerCase());
+  }
+  if (e.type === 'pong' || e.type === 'chi' || e.type === 'kong') {
+    const w = { pong: 'bong', chi: 'ciak' }[e.type] || e.type;
+    Sound.play('claim');
+    UI.toast(`${who}: ${w[0].toUpperCase() + w.slice(1)}!`);
+    Sound.say(`${who} ${w}`);
+  }
+  if (e.type === 'bonus') UI.toast(`${who}: bonus ${e.reason} +${e.amount}`, 1300);
+  if (e.type === 'tsumo' || e.type === 'hu') Sound.say(`${who} menang`);
+}
+
+function alertReq(req) {
+  if (!req) return;
+  const o = req.options;
+  if (req.type === 'turn' ? o.tsumo : o.hu) { Sound.play('alert'); Sound.say('Bisa hu!'); }
+  else if (req.type !== 'turn') { Sound.play('alert'); Sound.say('Bisa ' + (o.kong ? 'kong' : o.pong ? 'bong' : 'ciak')); }
+}
+
+function renderActions() {
+  const req = ui.req;
+  if (!req) { UI.setActions(pub?.phase === 'end' ? '' : `<span class="waiting">Giliran ${pub && pub.turn !== mySeat ? escapeHTML(pub.names[pub.turn]) : ''}…</span>`); return; }
+  const o = req.options;
+  const b = [];
+  if (req.type === 'turn') {
+    if (o.tsumo) b.push('<button class="btn gold hu-big" data-a="tsumo">Hu!</button>');
+    for (const k of o.kongs) b.push(`<button class="btn" data-a="kong" data-k="${k.kind}">Kong ${o.kongs.length > 1 ? tileName(k.kind) : ''}</button>`);
+    b.push(`<button class="btn ${o.tsumo ? '' : 'gold'}" data-a="discard" ${ui.selected === null ? 'disabled' : ''}>Buang</button>`);
+  } else {
+    if (o.hu) b.push('<button class="btn gold hu-big" data-a="hu">Hu!</button>');
+    if (o.kong) b.push('<button class="btn" data-a="kong">Kong</button>');
+    if (o.pong) b.push('<button class="btn" data-a="pong">Bong</button>');
+    for (const s of o.chi || []) b.push(`<button class="btn chi-opt" data-a="chi" data-s="${s}" aria-label="Ciak ${tileName(s)}">${[s, s + 1, s + 2].map((k) => UI.tileK(k)).join('')}</button>`);
+    b.push('<button class="btn" data-a="pass">Lewati</button>');
+  }
+  UI.setActions(b.join(''));
+}
+
+function answer(action) {
+  if (!ui.req) return;
+  const id = ui.reqId;
+  ui.answered = id; // jangan tampilkan lagi pilihan untuk giliran yang sudah dijawab
+  // bersihkan dulu: di HP room master, aksi langsung diproses dan giliran berikutnya bisa tampil seketika
+  ui.req = null;
+  ui.selected = null;
+  $('tile-cap').textContent = '';
+  UI.setActions('<span class="waiting">Mengirim…</span>');
+  net.push(`rooms/${code}/actions`, { uid: net.uid, reqId: id, action });
+}
+
+$('actions').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-a]');
+  if (!btn || !ui.req) return;
+  const a = btn.dataset.a;
+  if (a === 'discard') { if (ui.selected !== null) answer({ type: 'discard', tile: ui.selected }); return; }
+  if (a === 'kong' && ui.req.type === 'turn') return answer({ type: 'kong', kind: Number(btn.dataset.k) });
+  if (a === 'chi') return answer({ type: 'chi', start: Number(btn.dataset.s) });
+  answer({ type: a });
+});
+
+$('hand').addEventListener('click', (e) => {
+  const btn = e.target.closest('.htile');
+  if (!btn) return;
+  const t = Number(btn.dataset.tile);
+  $('tile-cap').textContent = tileName(kindOf(t));
+  Sound.play('select');
+  if (ui.req?.type !== 'turn') return;
+  if (ui.selected === t) return answer({ type: 'discard', tile: t });
+  ui.selected = t;
+  UI.renderHand(displayRound(), ui);
+  renderActions();
+});
+
+document.querySelector('.board').addEventListener('click', () => { if (pub) UI.showModal(UI.discardsHTML(displayRound())); });
+$('modal').addEventListener('click', (e) => {
+  const t = e.target.closest('.zoom .tile');
+  if (t && t.title) UI.toast(t.title, 1400, true);
+});
+
+function showResult() {
+  const res = pub.result;
+  const nm = (s) => (s === mySeat ? 'Kamu' : escapeHTML(pub.names[s]));
+  let html;
+  if (res.type === 'draw') html = '<h2 class="res-title">Seri</h2><p class="res-sub">Dinding habis.</p>';
+  else {
+    html = `<h2 class="res-title glow">${res.winner === mySeat ? 'Kamu menang!' : nm(res.winner) + ' menang'}</h2>
+      <p class="res-sub">${res.from === null ? 'Cu mo — ambil sendiri' : 'Dari buangan ' + nm(res.from)}</p>
+      <div class="res-hand"><div class="meld">${res.hand.slice().sort((a, b) => kindOf(a) - kindOf(b)).map((t) => UI.tile(t)).join('')}</div></div>
+      <ul class="fan-list">${res.score.items.map((i) => `<li><span>${i.name}</span><b>${i.fan} Kecik</b></li>`).join('')}</ul>`;
+  }
+  html += '<div class="rule"></div><div class="pay-grid">' + res.payments.map((p, s) =>
+    `<span>${nm(s)}</span><span class="${p > 0 ? 'plus' : p < 0 ? 'minus' : 'zero'}">${p > 0 ? '+' : ''}${p}</span><span class="bal">${UI.fmt(pub.match.chips[s])}</span>`).join('') + '</div>';
+  html += isHost
+    ? '<div class="modal-actions"><button class="btn gold" data-next>Ronde berikutnya</button></div>'
+    : '<p class="res-sub" style="margin-top:12px">Menunggu room master memulai ronde berikutnya…</p>';
+  UI.showModal(html);
+}
+
+$('modal').addEventListener('click', (e) => {
+  if (e.target.closest('[data-m=close]')) UI.closeModal();
+  if (e.target.closest('[data-next]') && isHost) { UI.closeModal(); net.push(`rooms/${code}/actions`, { uid: net.uid, next: true }); }
+});
+
+// Tombol atas: menu (keluar meja) & suara
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'menu') {
+    UI.showModal(`<h2>Menu</h2><p style="text-align:center">Kode meja: <b>${code}</b></p>
+      <div class="modal-actions" style="flex-direction:column">
+        <button class="btn gold" data-m="close">Kembali ke meja</button>
+        <button class="btn" data-m="leave">${isHost ? 'Tutup meja (semua keluar)' : 'Keluar meja'}</button></div>`);
+  }
+  if (b.dataset.act === 'mute') {
+    const on = b.classList.toggle('off');
+    Sound.configure({ sound: !on });
+    UI.toast(on ? 'Suara mati' : 'Suara nyala', 800);
+  }
+});
+$('modal').addEventListener('click', (e) => { if (e.target.closest('[data-m=leave]')) { UI.closeModal(); leave(); } });
+
+// Undangan lewat link: langsung isi kode
+if (urlCode && localStorage.getItem('mjonline.name')) status(`Kode meja ${urlCode.toUpperCase()} terisi — tekan Gabung.`);

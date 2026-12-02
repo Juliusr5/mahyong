@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Mahjong Alung Online</title>
+  <meta name="description" content="Mahjong 13 kartu gaya Singapura — 1 pemain melawan 3 bot.">
+  <meta name="theme-color" content="#0b2a20">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mahjong Alung">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="online.css">
+</head>
+<body>
+  <div id="sprite"></div>
+
+  <section id="screen-menu" class="screen active" aria-label="Masuk">
+    <div class="menu-card glass">
+      <div class="menu-tiles" aria-hidden="true"></div>
+      <h1 class="title">Mahjong <em>Alung</em></h1>
+      <p class="subtitle">main online bersama teman</p>
+      <label class="ol-label" for="ol-name">Namamu</label>
+      <input id="ol-name" class="ol-input" maxlength="12" autocomplete="nickname" placeholder="misal: Om Hendra">
+      <nav class="menu-buttons">
+        <button class="btn gold" data-ol="create">Buat meja baru</button>
+        <div class="ol-join">
+          <input id="ol-code" class="ol-input ol-code" maxlength="4" autocapitalize="characters" placeholder="KODE">
+          <button class="btn" data-ol="join">Gabung</button>
+        </div>
+      </nav>
+      <p class="menu-foot" id="ol-status"></p>
+      <p class="menu-foot"><a href="../" class="ol-link">← Main sendiri melawan bot</a></p>
+    </div>
+  </section>
+
+  <section id="screen-lobby" class="screen" aria-label="Ruang tunggu">
+    <div class="menu-card glass">
+      <h2 class="title" style="font-size:32px">Ruang tunggu</h2>
+      <p class="subtitle">Kode meja</p>
+      <div class="ol-bigcode" id="ol-roomcode">----</div>
+      <button class="btn small" data-ol="share">Bagikan link undangan</button>
+      <ul class="ol-players" id="ol-players"></ul>
+      <div id="ol-hostbox">
+        <div class="field"><span>Kesulitan bot</span><div class="seg" id="ol-level"><button data-v="mudah">Mudah</button><button data-v="sedang" class="on">Sedang</button><button data-v="sulit">Sulit</button></div></div>
+        <button class="btn gold" data-ol="start" style="width:100%;margin-top:10px">Mulai</button>
+      </div>
+      <p class="menu-foot" id="ol-wait">Menunggu room master menekan Mulai…</p>
+      <button class="btn small" data-ol="leave" style="margin-top:8px">Keluar</button>
+    </div>
+  </section>
+
+  <section id="screen-game" class="screen" aria-label="Meja permainan">
+    <header class="topbar">
+      <button class="icon-btn" data-act="menu" aria-label="Menu">☰</button>
+      <div class="round-info" id="round-info"></div>
+      <button class="icon-btn" data-act="settings" aria-label="Pengaturan" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+      <button class="icon-btn" data-act="mute" id="btn-mute" aria-label="Suara">♪</button>
+    </header>
+    <div class="table">
+      <div class="opp opp-top" id="opp-2"></div>
+      <div class="opp opp-left" id="opp-3"></div>
+      <div class="mid"><div class="board">
+        <div class="river river-top" id="river-2"></div>
+        <div class="river river-right" id="river-1"></div>
+        <div class="center" id="center"></div>
+        <div class="river river-left" id="river-3"></div>
+        <div class="river river-bottom" id="river-0"></div>
+      </div></div>
+      <div class="opp opp-right" id="opp-1"></div>
+    </div>
+    <div class="me">
+      <div class="me-info" id="me-info"></div>
+      <div class="me-melds" id="me-melds"></div>
+      <div class="hint-bar" id="hint-bar" hidden></div>
+      <div class="tile-cap" id="tile-cap" aria-live="polite"></div>
+      <div class="hand" id="hand" role="group" aria-label="Kartu di tangan"></div>
+      <div class="actions" id="actions"></div>
+    </div>
+  </section>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card glass" role="dialog" aria-modal="true">
+      <div id="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <div id="rotate" class="rotate" aria-live="polite">
+    <div class="rotate-card glass">
+      <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><rect x="20" y="6" width="24" height="44" rx="5" fill="none" stroke="#dcc08a" stroke-width="3"/><circle cx="32" cy="43" r="2" fill="#dcc08a"/><path d="M50 30a20 20 0 0 1-14 22" fill="none" stroke="#dcc08a" stroke-width="2.5"/><path d="M35 48l1 5 5-2" fill="none" stroke="#dcc08a" stroke-width="2.5"/></svg>
+      <p class="rotate-title">Putar HP ke posisi tegak</p>
+      <p class="rotate-sub">Permainan dijeda sampai HP tegak kembali.</p>
+    </div>
+  </div>
+  <div id="fx" aria-hidden="true"></div>
+
+  <script type="module" src="online.js"></script>
+</body>
+</html>
