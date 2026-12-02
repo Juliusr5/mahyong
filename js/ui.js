@@ -56,37 +56,24 @@ function pinfo(r, match, s) {
 export function render(r, match, ui) {
   // info atas
   $('round-info').innerHTML = `<b>Putaran ${WIND_NAMES[r.roundWind]}</b><br>Ronde ${match.handNo} · ${levelName(ui.level)}`;
-  // lawan
-  // lawan: info ringkas di sisinya; set terbukanya ditaruh di meja
+  // lawan: nama, kartu berdiri, dan set terbukanya di samping nama
   for (const s of [1, 2, 3]) {
     const fl = r.flowers[s].length ? `<div class="pcount">${r.flowers[s].length} bunga</div>` : '';
-    // kartu berdiri: tampak belakang, sejumlah kartu di tangan lawan + angkanya
     const n = r.hands[s].length;
     const stand = `<div class="stand" aria-label="${n} kartu">${'<i></i>'.repeat(n)}<b>${n}</b></div>`;
-    $('opp-' + s).innerHTML = s === 1 ? stand + pinfo(r, match, s) : pinfo(r, match, s) + stand + (s === 2 ? fl : '');
+    const melds = r.melds[s].length ? `<div class="omelds">${r.melds[s].map((m, i) => meldHTML(m, ui.fresh?.meld === `${s}:${i}`)).join('')}</div>` : '';
+    $('opp-' + s).innerHTML = s === 1 ? melds + stand + pinfo(r, match, s) : pinfo(r, match, s) + stand + melds + (s === 2 ? fl : '');
   }
-  // meja: set terbuka lalu buangan, semua kartu tegak agar mudah dibaca
+  // tengah meja: semua buangan jadi satu, urut waktu, tumbuh dari tengah ke pinggir
   const lastD = r.discardLog.at(-1);
-  for (let s = 0; s < 4; s++) {
-    const melds = s === 0 ? '' : r.melds[s].map((m, i) => {
-      const fr = ui.fresh?.meld === `${s}:${i}` ? 'flip' : '';
-      const ks = m.concealed ? [-1, m.kind, m.kind, -1] : m.tiles.map(kindOf);
-      return `<span class="rmeld">${ks.map((k) => (k < 0 ? back(fr) : tileK(k, fr))).join('')}</span>`;
-    }).join('');
-    $('river-' + s).innerHTML = melds + r.discards[s].map((t) => {
-      let cls = '';
-      if (lastD && !lastD.claimed && lastD.tile === t) cls = 'last-discard' + (ui.fresh?.discard === t ? ' fresh' : '');
-      return tile(t, cls);
-    }).join('');
-    $('river-' + s).classList.toggle('active', r.phase === 'turn' && r.turn === s);
-  }
-  // tengah
-  // buangan terakhir ditampilkan besar di tengah agar mudah dibaca
-  const big = lastD && !lastD.claimed && r.phase !== 'end'
-    ? `<div class="big-discard">${tile(lastD.tile, ui.fresh?.discard === lastD.tile ? 'fresh' : '')}</div>
-       <div class="big-cap"><b>${tileName(kindOf(lastD.tile))}</b><br>dari ${PLAYERS[lastD.seat].name}</div>`
-    : `<div class="wind-disc"><div><span>Putaran</span><br><b>${WIND_CH[r.roundWind]}</b></div></div>`;
-  $('center').innerHTML = big + `<div class="wall-count">${WIND_CH[r.roundWind]} · sisa <b>${r.wall.length}</b></div>`;
+  const cur = lastD && !lastD.claimed && r.phase !== 'end' ? lastD : null;
+  const pool = r.discardLog.filter((d) => !d.claimed).map((d) =>
+    tile(d.tile, d === cur ? 'last-discard' + (ui.fresh?.discard === d.tile ? ' fresh' : '') : '')).join('');
+  const strip = cur
+    ? `${tile(cur.tile, ui.fresh?.discard === cur.tile ? 'fresh' : '')}<span><b>${tileName(kindOf(cur.tile))}</b><br>dari ${PLAYERS[cur.seat].name}</span>`
+    : `<span>Putaran <b>${WIND_NAMES[r.roundWind]}</b></span>`;
+  $('center').innerHTML = `<div class="last-strip">${strip}</div><div class="pool" id="pool">${pool}</div>
+    <div class="wall-count">${WIND_CH[r.roundWind]} · sisa <b>${r.wall.length}</b> · ketuk untuk perbesar</div>`;
   // saya
   const fl0 = r.flowers[0].map((t) => tile(t)).join('');
   $('me-info').innerHTML = `<div class="avatar ${r.phase === 'turn' && r.turn === 0 ? 'turn' : ''}" data-seat="0">${avatarSVG(PLAYERS[0])}</div>
@@ -98,7 +85,7 @@ export function render(r, match, ui) {
 }
 
 // Kalau buangan terlalu banyak untuk areanya, kecilkan kartu di area itu saja sampai muat.
-export function fitRivers() { for (let s = 0; s < 4; s++) fitRiver($('river-' + s)); }
+export function fitRivers() { const p = $('pool'); if (p) fitRiver(p); }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitRivers());
 
 function fitRiver(el) {
@@ -147,6 +134,19 @@ export function renderHand(r, ui) {
       tile(t, tc).replace('<div class="tile', `<div${style} class="tile`) + '</button>';
   }).join('');
   fitRivers(); // ukur setelah tangan tergambar (tinggi meja bisa berubah)
+}
+
+// Isi jendela "perbesar": tiap pemain dengan set terbuka & buangannya dalam ukuran besar.
+export function discardsHTML(r) {
+  const rows = [0, 1, 2, 3].map((s) => {
+    const melds = r.melds[s].map((m) => meldHTML(m, '')).join('');
+    const disc = r.discardLog.filter((d) => d.seat === s && !d.claimed).map((d) => tile(d.tile)).join('');
+    return `<div class="reveal"><div class="reveal-name">${PLAYERS[s].name}</div>
+      ${melds ? `<div class="reveal-tiles zoom">${melds}</div>` : ''}
+      <div class="reveal-tiles zoom">${disc || '<span style="color:var(--muted);font-size:13px">belum membuang</span>'}</div></div>`;
+  }).join('');
+  return `<h2>Semua buangan</h2>${rows}<p style="font-size:12px;color:var(--muted);text-align:center">Ketuk kartu untuk melihat namanya.</p>
+    <div class="modal-actions sticky"><button class="btn gold" data-m="close">Tutup</button></div>`;
 }
 
 export function setActions(html) { $('actions').innerHTML = html; }

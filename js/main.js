@@ -19,7 +19,7 @@ const whileUpright = () => (landscape.matches ? new Promise((r) => {
   landscape.addEventListener('change', on);
 }) : null);
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();
@@ -131,9 +131,16 @@ $('actions').addEventListener('click', (e) => {
 });
 
 // ketuk kartu di meja: tampilkan namanya
-document.querySelector('.board').addEventListener('click', (e) => {
-  const t = e.target.closest('.tile');
-  if (t && t.title) { UI.toast(t.title, 1400, true); Sound.play('select'); }
+// ketuk meja: buka jendela perbesar berisi semua buangan & set per pemain
+document.querySelector('.board').addEventListener('click', () => {
+  if (!round) return;
+  Sound.play('select');
+  UI.showModal(UI.discardsHTML(round));
+});
+// di jendela perbesar, ketuk kartu untuk melihat namanya
+$('modal').addEventListener('click', (e) => {
+  const t = e.target.closest('.zoom .tile');
+  if (t && t.title) UI.toast(t.title, 1400, true);
 });
 
 $('hand').addEventListener('click', (e) => {
@@ -541,7 +548,7 @@ function showSettings() {
     <div class="field"><span>Petunjuk</span>${seg('hints', [[true, 'Nyala'], [false, 'Mati']])}</div>
     <p style="font-size:12px;color:var(--muted)">Kesulitan dan panjang berlaku untuk permainan baru. Keberuntungan bot berlaku mulai ronde berikutnya.</p>
     <p style="font-size:11px;color:var(--muted);text-align:center;margin:4px 0 0">Versi ${APP_VERSION}</p>
-    <div class="modal-actions"><button class="btn gold" data-m="close">Selesai</button></div>`);
+    <div class="modal-actions sticky"><button class="btn gold" data-m="close">Selesai</button></div>`);
 }
 
 $('modal').addEventListener('click', (e) => {

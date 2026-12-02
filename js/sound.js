@@ -77,7 +77,8 @@ export function play(name) {
 
 // Getar ringan (Android). Safari iOS tidak mendukung navigator.vibrate, jadi diam saja di sana.
 export function buzz(ms = 12) {
-  if (haptics && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* abaikan */ }
+  // browser menolak getar sebelum layar pernah disentuh (dan mencatat error)
+  if (haptics && navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(ms); } catch { /* abaikan */ }
 }
 
 // ---------- Suara pengumuman (nama kartu & peristiwa) ----------
