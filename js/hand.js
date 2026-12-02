@@ -25,9 +25,9 @@ export function decompositions(counts, needSets) {
 
 const total = (c) => c.reduce((a, b) => a + b, 0);
 
-// Seven Pairs: 7 pasang berbeda (kartu kembar 4 tidak dihitung 2 pasang).
+// Ji tue (kembar 7): 14 kartu yang semuanya berpasangan; kembar 4 dihitung 2 pasang.
 export function isSevenPairs(c) {
-  return total(c) === 14 && c.filter((x) => x === 2).length === 7;
+  return total(c) === 14 && c.every((x) => x % 2 === 0);
 }
 
 export function isThirteenOrphans(c) {
@@ -38,7 +38,7 @@ export function isThirteenOrphans(c) {
 
 export function isWinningShape(c, nMelds) {
   if (total(c) !== 14 - 3 * nMelds) return false;
-  if (nMelds === 0 && isThirteenOrphans(c)) return true; // gaya Singapura: Seven Pairs tidak sah
+  if (nMelds === 0 && isSevenPairs(c)) return true; // Thirteen Orphans tidak dipakai di aturan meja ini
   return decompositions(c, 4 - nMelds).length > 0;
 }
 
@@ -120,9 +120,9 @@ export function shantenStd(c, nMelds, opts = {}) {
 }
 
 export function shantenPairs(c) {
-  let pairs = 0, kinds = 0;
-  for (let k = 0; k < 34; k++) { if (c[k] >= 1) kinds++; if (c[k] >= 2) pairs++; }
-  return 6 - pairs + Math.max(0, 7 - kinds);
+  let pairs = 0;
+  for (let k = 0; k < 34; k++) pairs += c[k] >> 1; // kembar 4 = 2 pasang
+  return 6 - Math.min(7, pairs);
 }
 
 export function shantenOrphans(c) {
@@ -133,7 +133,7 @@ export function shantenOrphans(c) {
 
 export function shanten(c, nMelds) {
   let s = shantenStd(c, nMelds);
-  if (nMelds === 0) s = Math.min(s, shantenOrphans(c));
+  if (nMelds === 0) s = Math.min(s, shantenPairs(c));
   return s;
 }
 

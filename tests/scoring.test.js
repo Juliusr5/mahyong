@@ -1,68 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreHand, payments, basePay, PAY_TABLE, MIN_FAN, MAX_FAN } from '../js/scoring.js';
+import { scoreHand, payments, special, PAYOUT, START_CHIPS } from '../js/scoring.js';
 import { kinds } from './helpers.js';
 
-const base = { seatWind: 1, roundWind: 0, flowers: [35] }; // kursi Selatan, bunga 2 (milik sendiri)
-const sc = (h, ctx = {}) => scoreHand({ ...base, kinds: kinds(h), melds: [], ...ctx });
-const keys = (r) => r.items.map((i) => i.key).sort();
+const sc = (h, ctx = {}) => scoreHand({ kinds: kinds(h), melds: [], ...ctx });
+const ron = (h, ctx) => sc(h, { selfDrawn: false, ...ctx });
+const tsu = (h, ctx) => sc(h, { selfDrawn: true, ...ctx });
 
-test('aturan dasar: Chicken Hand (0 tai) boleh menang, batas 5 tai', () => {
-  assert.equal(MIN_FAN, 0);
-  assert.equal(MAX_FAN, 5);
+test('modal awal 300 Kecik', () => assert.equal(START_CHIPS, 300));
+test('chicken: dari buangan 20, cu mo 10 per orang', () => {
+  assert.equal(ron('123b 456p 789m 444m 55p').key, 'chicken');
+  assert.equal(ron('123b 456p 789m 444m 55p').fan, 20);
+  const t = tsu('123b 456p 789m 444m 55p');
+  assert.equal(t.each, 10);
+  assert.equal(t.fan, 30);
 });
-test('semua chi + bunga sendiri', () => {
-  const r = sc('123b 456b 789p 234m 55m');
-  assert.deepEqual(keys(r), ['allChi', 'flower']);
-  assert.equal(r.fan, 2);
+test('tui tui hu 50 / 10 per orang', () => {
+  const r = ron('111b 999p 333m 555z 77p');
+  assert.equal(r.key, 'tuiTuiHu'); assert.equal(r.fan, 50);
+  assert.equal(tsu('111b 999p 333m 555z 77p').each, 10);
 });
-test('ping hu: semua chi tanpa bunga dan pasangan biasa = 4 tai', () => {
-  const r = sc('123b 456b 789p 234m 55m', { flowers: [] });
-  assert.deepEqual(keys(r), ['pingHu']);
-  assert.equal(r.fan, 4);
-  assert.ok(!keys(sc('123b 456b 789p 234m 55z', { flowers: [] })).includes('pingHu')); // pasangan naga
+test('jao it 50 / 10, it sik 100 / 60', () => {
+  assert.equal(ron('123b 456b 789b 111z 99b').key, 'jaoIt');
+  assert.equal(ron('123b 456b 789b 111z 99b').fan, 50);
+  const p = tsu('123b 456b 789b 111b 99b');
+  assert.equal(p.key, 'itSik'); assert.equal(p.each, 60); assert.equal(p.fan, 180);
 });
-test('zimo tidak menambah tai', () => {
-  assert.deepEqual(keys(sc('123b 456b 789p 234m 55m', { selfDrawn: true })), ['allChi', 'flower']);
+test('ji tue 70 / 45 per orang, ji tue jao it 100 / 60', () => {
+  assert.equal(ron('11b 55b 22p 88p 33m 11z 77z').key, 'jiTue');
+  assert.equal(ron('11b 55b 22p 88p 33m 11z 77z').fan, 70);
+  assert.equal(tsu('11b 55b 22p 88p 33m 11z 77z').each, 45);
+  assert.equal(ron('11b 22b 44b 55b 77b 88b 99b').key, 'jiTueJaoIt');
 });
-test('semua pong + pong naga + angin kursi', () => {
-  const r = sc('111b 999p 55m', { flowers: [], melds: [{ type: 'pong', kind: 31 }, { type: 'pong', kind: 28 }] });
-  assert.deepEqual(keys(r), ['allPong', 'dragon', 'seatWind']);
-  assert.equal(r.fan, 4);
+test('bong bong jao it (dengan atau tanpa kehormatan) 100 / 60', () => {
+  assert.equal(ron('111b 333b 777b 555z 99b').key, 'bongBongJaoIt');
+  assert.equal(ron('111b 333b 777b 555b 99b').key, 'bongBongJaoIt'); // lebih tinggi dari tui tui hu
+  assert.equal(ron('111b 333b 777b 555b 99b').fan, 100);
 });
-test('campur satu jenis 2 tai, satu jenis murni 4 tai', () => {
-  const m = sc('123b 456b 789b 111z 99b');
-  assert.ok(keys(m).includes('mixed'));
-  const p = sc('123b 456b 789b 111b 99b');
-  assert.ok(keys(p).includes('pure') && !keys(p).includes('mixed'));
+test('pola lama tidak bernilai: bong naga tetap chicken', () => {
+  assert.equal(ron('555z 123b 456p 789m 11m').key, 'chicken');
 });
-test('tangan batas & tiga naga kecil', () => {
-  assert.ok(keys(sc('555z 666z 77z 123b 456b')).includes('smallDragons'));
-  const big = sc('555z 666z 777z 123b 99b');
-  assert.equal(big.fan, 5);
-  assert.ok(big.limit);
-  assert.equal(sc('19b 19p 19m 12345677z').fan, 5);
-  assert.equal(sc('111z 222z 333z 444z 99b').fan, 5);
+test('bonus tangan sisa 1 kartu: +15 dari buangan, +5 per orang cu mo', () => {
+  const melds = [{ type: 'pong', kind: 0 }, { type: 'pong', kind: 9 }, { type: 'chi', kind: 18 }, { type: 'pong', kind: 30 }];
+  const r = scoreHand({ kinds: kinds('55p'), melds, selfDrawn: false });
+  assert.equal(r.key, 'chicken'); assert.equal(r.fan, 35);
+  const t = scoreHand({ kinds: kinds('55p'), melds, selfDrawn: true });
+  assert.equal(t.each, 15);
 });
-test('situasi khusus: kartu terakhir, pengganti kong, merampok kong', () => {
-  const r = sc('123b 456b 789p 234m 55m', { last: true, kongRep: true, robKong: true });
-  for (const k of ['lastTile', 'kongRep', 'robKong']) assert.ok(keys(r).includes(k));
+test('menang langsung: tiga kong & tujuh bunga', () => {
+  assert.equal(special('threeKong', false).fan, 70);
+  assert.equal(special('threeKong', true).each, 45);
+  assert.equal(special('sevenFlowers', true).each, 45);
 });
-test('Seven Pairs dan tangan tidak lengkap -> null', () => {
-  assert.equal(sc('1199b 2288p 33m 1177z'), null);
-  assert.equal(sc('123b 456b 789p 234m 56m'), null);
-});
-test('tangan lengkap tanpa pola bernilai = Chicken Hand 0 tai', () => {
-  const r = sc('123b 456b 789p 444m 55m', { flowers: [34] });
-  assert.equal(r.fan, 0);
-  assert.deepEqual(keys(r), ['chicken']);
-});
-test('tabel bayar & pembayaran gaya Singapura', () => {
-  assert.equal(basePay(0), 2); assert.equal(basePay(1), 4); assert.equal(basePay(5), 64); assert.equal(basePay(8), 64);
-  assert.equal(Object.keys(PAY_TABLE).length, 6);
-  assert.deepEqual(payments(2, 0, 0), [-4, -2, 8, -2]); // chicken hand dari buangan
-  // zimo: tiap lawan bayar 2x
-  assert.deepEqual(payments(1, null, 2), [-16, 48, -16, -16]);
-  // dari buangan: pembuang 2x, lainnya 1x
-  assert.deepEqual(payments(1, 3, 2), [-8, 32, -8, -16]);
+test('tidak lengkap -> null', () => assert.equal(ron('123b 456b 789p 234m 56m'), null));
+test('pembayaran: dari buangan hanya pembuang, cu mo tiap lawan', () => {
+  assert.deepEqual(payments(1, 3, ron('123b 456p 789m 444m 55p')), [0, 20, 0, -20]);
+  assert.deepEqual(payments(1, null, tsu('123b 456b 789b 111b 99b')), [-60, 180, -60, -60]);
+  assert.equal(Object.keys(PAYOUT).length, 9);
 });

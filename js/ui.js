@@ -40,13 +40,16 @@ function badges(r, s) {
   return b;
 }
 
+// Saldo yang tampil ikut bonus kong/bunga yang sudah dibayar selama ronde berjalan.
+const live = (r, match, s) => match.chips[s] + (r.phase !== 'end' && r.bonus ? r.bonus[s] : 0);
+
 function pinfo(r, match, s) {
   const p = PLAYERS[s];
   const turn = r.phase === 'turn' && r.turn === s;
   // tanpa avatar: nama saja, plus angin kursi, tanda bandar, dan saldo Kecik
   const dealer = s === r.dealer ? '<span class="odealer" title="Bandar">庄</span>' : '';
   return `<div class="oname ${turn ? 'turn' : ''}" data-seat="${s}">
-    <b>${p.name}</b><span class="owind" title="Angin kursi ${WIND_NAMES[r.seatWind(s)]}">${WIND_CH[r.seatWind(s)]}</span>${dealer}<span class="okecik">${fmt(match.chips[s])}</span>
+    <b>${p.name}</b><span class="owind" title="Angin kursi ${WIND_NAMES[r.seatWind(s)]}">${WIND_CH[r.seatWind(s)]}</span>${dealer}<span class="okecik">${fmt(live(r, match, s))}</span>
   </div>`;
 }
 
@@ -88,7 +91,7 @@ export function render(r, match, ui) {
   const fl0 = r.flowers[0].map((t) => tile(t)).join('');
   $('me-info').innerHTML = `<div class="avatar ${r.phase === 'turn' && r.turn === 0 ? 'turn' : ''}" data-seat="0">${avatarSVG(PLAYERS[0])}</div>
     <span>Angin kursi <b>${WIND_NAMES[r.seatWind(0)]}</b>${r.dealer === 0 ? ' · <b style="color:#f0b0a8">Bandar</b>' : ''}</span>
-    <span class="grow"></span>${purse(match.chips[0], 'lg')}`;
+    <span class="grow"></span>${purse(live(r, match, 0), 'lg')}`;
   $('me-melds').innerHTML = r.melds[0].map((m, i) => meldHTML(m, ui.fresh?.meld === `0:${i}`)).join('') +
     (fl0 ? `<div class="flowers" style="--w:16px">${fl0}</div>` : '');
   renderHand(r, ui);
@@ -188,6 +191,7 @@ export function formatLog(e) {
     case 'tsumo': return `<b>${name(e.seat)}</b> menang cu mo!`;
     case 'hu': return `<b>${name(e.seat)}</b> menang dari buangan ${name(e.from)}!`;
     case 'robbed': return `Kong <b>${name(e.seat)}</b> dirampok`;
+    case 'bonus': return `<b>${name(e.seat)}</b> dapat bonus ${e.reason} +${e.amount} Kecik`;
     case 'exhausted': return 'Dinding habis — seri';
     default: return null;
   }

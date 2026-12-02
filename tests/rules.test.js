@@ -185,8 +185,8 @@ test('tangan lengkap tanpa tai boleh Hu sebagai Chicken Hand', () => {
   r.act(1, { type: 'discard', tile: d });
   const mine = r.pending().find((p) => p.seat === 0);
   assert.ok(mine && mine.options.hu, 'chicken hand harus bisa Hu');
-  assert.equal(mine.options.hu.fan, 0);
-  assert.equal(mine.options.hu.items[0].key, 'chicken');
+  assert.equal(mine.options.hu.key, 'chicken');
+  assert.equal(mine.options.hu.fan, 20);
 });
 
 test('bot beruntung mendapat kartu terbaik dari beberapa kartu teratas dinding', () => {
@@ -206,4 +206,43 @@ test('bot beruntung mendapat kartu terbaik dari beberapa kartu teratas dinding',
   r._draw(1, false);
   assert.equal(r.drawn, good);
   assert.ok(r.turnOptions().tsumo);
+});
+
+test('bonus kong dibayar langsung & kong ketiga langsung menang', () => {
+  const used = new Set();
+  const r = new Round({ dealer: 0 });
+  r.hands = [
+    idsFor(kinds('1111b 2222b 3333b 5p'), used), // 14 kartu: 3 kong tertutup + 2
+    idsFor(kinds('111222333p 999m 1z'), used),
+    idsFor(kinds('678p 678m 22z 666z 47z'), used),
+    idsFor(kinds('1235679m 11z 2z 3z 4z'), used),
+  ];
+  r.hands[0].push(idsFor(kinds('6p'), used)[0]);
+  r.wall = r.wall.filter((t) => !used.has(t) && kindOf(t) < 34);
+  r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true };
+  r.act(0, { type: 'kong', kind: kinds('1b')[0] });
+  assert.deepEqual(r.bonus, [6, -2, -2, -2]);
+  r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true }; r._opts = null;
+  r.act(0, { type: 'kong', kind: kinds('2b')[0] });
+  r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true }; r._opts = null;
+  r.act(0, { type: 'kong', kind: kinds('3b')[0] });
+  assert.equal(r.phase, 'end');
+  assert.equal(r.result.score.key, 'threeKong');
+  // 3 bonus kong (6 x 3 = 18) + cu mo tiga kong (45 x 3 = 135)
+  assert.deepEqual(r.result.payments, [153, -51, -51, -51]);
+});
+
+test('set bunga dapat bonus langsung, tujuh bunga langsung menang', () => {
+  const r = new Round({ dealer: 0 });
+  r.hands = [[], [], [], []];
+  for (const f of [136, 137, 138]) r._flower(1, f);
+  assert.deepEqual(r.bonus, [0, 0, 0, 0]);
+  r._flower(1, 139); // set bunga 1-4 lengkap
+  assert.deepEqual(r.bonus, [-4, 12, -4, -4]);
+  for (const f of [140, 141]) r._flower(1, f);
+  assert.equal(r.phase !== 'end', true);
+  r._flower(1, 142); // bunga ke-7 (sekaligus set musim belum lengkap)
+  assert.equal(r.phase, 'end');
+  assert.equal(r.result.score.key, 'sevenFlowers');
+  assert.deepEqual(r.result.payments, [-49, 147, -49, -49]);
 });

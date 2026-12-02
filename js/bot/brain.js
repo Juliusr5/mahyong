@@ -1,8 +1,8 @@
 // Otak bot. Hanya menerima `view` (data publik + tangan sendiri) — tidak pernah objek Round,
 // jadi secara teknis tidak bisa melihat tangan lawan atau urutan dinding.
-import { kindOf, countsOf, isDragon } from '../tiles.js';
-import { shantenStd, shantenOrphans, shanten } from '../hand.js';
-import { scoreHand, basePay, MIN_FAN } from '../scoring.js';
+import { kindOf, countsOf } from '../tiles.js';
+import { shantenStd, shantenPairs, shanten } from '../hand.js';
+import { scoreHand, MIN_FAN } from '../scoring.js';
 import { dangerMap } from './danger.js';
 
 export const LEVELS = {
@@ -30,12 +30,12 @@ export function unseenCounts(view) {
 }
 
 // ---------- Rencana tangan ----------
-// Tiap rencana: fungsi shanten terbatas + fan dasar yang dijamin rencana itu.
+// Tiap rencana: fungsi shanten terbatas + perkiraan Kecik bila menang (60% dari buangan, 40% cu mo).
 function plansFor(melds, c, full) {
   const meldSuits = new Set(melds.map((m) => (m.kind < 27 ? Math.floor(m.kind / 9) : 3)));
   const hasChi = melds.some((m) => m.type === 'chi');
   const nM = melds.length;
-  const P = [{ id: 'dasar', base: 0, fn: (x) => shantenStd(x, nM) }];
+  const P = [{ id: 'dasar', base: 24, fn: (x) => shantenStd(x, nM) }];
   if (!full) return P;
   const suitCount = [0, 0, 0, 0];
   for (let k = 0; k < 34; k++) suitCount[k < 27 ? Math.floor(k / 9) : 3] += c[k];
@@ -44,39 +44,17 @@ function plansFor(melds, c, full) {
     if (others.some((x) => meldSuits.has(x))) continue;
     if (suitCount[s] + suitCount[3] >= 7) {
       const g = [0, 1, 2, 3].map((x) => x === s || x === 3);
-      P.push({ id: 'campur' + s, base: 2, fn: (x) => shantenStd(x, nM, { groups: g }) });
+      P.push({ id: 'campur' + s, base: 42, fn: (x) => shantenStd(x, nM, { groups: g }) });
     }
     if (!meldSuits.has(3) && suitCount[s] >= 8) {
       const g = [0, 1, 2, 3].map((x) => x === s);
-      P.push({ id: 'murni' + s, base: 4, fn: (x) => shantenStd(x, nM, { groups: g }) });
+      P.push({ id: 'murni' + s, base: 132, fn: (x) => shantenStd(x, nM, { groups: g }) });
     }
   }
-  if (!hasChi) P.push({ id: 'pong', base: 2, fn: (x) => shantenStd(x, nM, { noChi: true }) });
-  if (!nM) {
-    if (shantenOrphans(c) <= 4) P.push({ id: 'yatim', base: 5, fn: (x) => shantenOrphans(x), orphans: true });
-  }
+  if (!hasChi) P.push({ id: 'pong', base: 42, fn: (x) => shantenStd(x, nM, { noChi: true }) });
+  if (!nM) P.push({ id: 'pasang', base: 96, fn: (x) => shantenPairs(x), pairs: true });
   return P;
 }
-
-// Fan yang sudah pasti/kemungkinan dari fitur tangan (di luar fan rencana).
-function featureFan(c, melds, view) {
-  const pongKinds = melds.filter((m) => m.type !== 'chi').map((m) => m.kind);
-  for (let k = 27; k < 34; k++) if (c[k] >= 3) pongKinds.push(k);
-  let f = 0;
-  const valuable = (k) => isDragon(k) || k === 27 + view.seatWind || k === 27 + view.roundWind;
-  for (const k of pongKinds) {
-    if (isDragon(k)) f += 1;
-    if (k === 27 + view.seatWind) f += 1;
-    if (k === 27 + view.roundWind) f += 1;
-  }
-  for (let k = 27; k < 34; k++) if (c[k] === 2 && valuable(k)) f += 0.45;
-  const fl = view.flowers[view.seat].map(kindOf);
-  f += fl.filter((x) => x === 34 + view.seatWind || x === 38 + view.seatWind).length;
-  f += 0.6; // peluang tambahan (semua chi / ping hu / kartu terakhir)
-  return f;
-}
-
-const payoff = (fan) => 4.8 * basePay(Math.min(5, Math.floor(fan)));
 
 // Peluang menang kasar: butuh (s+1) langkah dalam T giliran.
 // ch = jumlah kesempatan per giliran untuk langkah perantara (ambil + peluang klaim).
@@ -131,8 +109,8 @@ function tenpaiEV(c, melds, view, unseen, fn, U, T, env, pid = '') {
   let qD = 0, qR = 0, vD = 0, vR = 0, uke = 0;
   for (const w of waits) {
     uke += w.n;
-    if (w.tsumo >= 0) { qD += w.n / U; vD += (w.n / U) * 6 * basePay(w.tsumo); }
-    if (w.ron >= 0) { qR += (w.n / U) * 0.45; vR += (w.n / U) * 0.45 * 4 * basePay(w.ron); }
+    if (w.tsumo >= 0) { qD += w.n / U; vD += (w.n / U) * w.tsumo; }
+    if (w.ron >= 0) { qR += (w.n / U) * 0.45; vR += (w.n / U) * 0.45 * w.ron; }
   }
   const pw = winProb(0, 0, 0, qD, qR, T, env.lambda);
   const tot = qD + 3 * qR;
@@ -146,7 +124,6 @@ export function handEV(c, melds, view, unseen, cfg, env) {
   const U = Math.max(1, unseen.reduce((a, b) => a + b, 0));
   const T = Math.max(1, Math.ceil(view.wallCount / 4));
   const plans = plansFor(melds, c, cfg.plans);
-  const feat = featureFan(c, melds, view);
   let best = { ev: 0, plan: 'dasar', shanten: 9, ukeire: 0 };
   for (const p of plans) {
     const s = p.fn(c, melds.length);
@@ -188,13 +165,11 @@ export function handEV(c, melds, view, unseen, cfg, env) {
         if (p.fn(c, melds.length) < s) uke += unseen[k];
         c[k]--;
       }
-      const fan = p.base + feat;
       const closedOnly = p.pairs || p.orphans;
       const qFinal = (closedOnly ? 2.5 : 6) / U;
       const qMid = (closedOnly ? uke * 0.45 : Math.max(uke * 0.75, 6)) / U;
       const pw = winProb(s, uke / U, qMid, qFinal, qFinal * 0.45, T, env.lambda, closedOnly ? 1 : 1.5);
-      const feasible = fan >= MIN_FAN ? 1 : Math.pow(cfg.feas ?? 0.3, MIN_FAN - fan);
-      ev = pw * payoff(Math.max(fan, MIN_FAN)) * feasible;
+      ev = pw * p.base;
     }
     if (ev > best.ev || (best.ev === 0 && s < best.shanten)) best = { ev, plan: p.id, shanten: s, ukeire: uke, fn: p.fn };
   }
@@ -224,7 +199,7 @@ function rollout(c0, melds, view, pool, fn, rng, T, lambda) {
   for (let t = 0; t < T && idx < need; t++) {
     const d = pool[idx++];
     c[d]++;
-    if (shanten(c, nM) === -1) { const f = score(true); if (f >= 0) return surv * 6 * basePay(f); }
+    if (shanten(c, nM) === -1) { const f = score(true); if (f >= 0) return surv * f; }
     // buang yang menjaga shanten rencana paling kecil
     let bestK = d, bestS = 99;
     for (let k = 0; k < 34; k++) {
@@ -239,7 +214,7 @@ function rollout(c0, melds, view, pool, fn, rng, T, lambda) {
       const k = pool[idx++];
       if (rng() > 0.45 || c[k] >= 4) continue;
       c[k]++;
-      if (shanten(c, nM) === -1) { const f = score(false); if (f >= 0) return surv * 4 * basePay(f); }
+      if (shanten(c, nM) === -1) { const f = score(false); if (f >= 0) return surv * f; }
       c[k]--;
     }
     surv *= 1 - lambda;
@@ -336,12 +311,11 @@ function claimDecision(view, req, cfg) {
   if (cfg.naiveClaims) {
     // Mudah: buka set kalau shanten turun, atau pong kartu bernilai
     const s0 = shanten(c, nM);
-    const valuable = isDragon(k) || k === 27 + view.seatWind || k === 27 + view.roundWind;
     if (o.pong) {
       c[k] -= 2;
       const s1 = shantenStd(c, nM + 1);
       c[k] += 2;
-      if (valuable || s1 < s0) return { type: o.kong && cfg.rng() < 0.5 ? 'kong' : 'pong' };
+      if (s1 < s0) return { type: o.kong && cfg.rng() < 0.5 ? 'kong' : 'pong' };
     }
     if (o.chi && cfg.rng() < 0.6) {
       const st = o.chi[0];
@@ -400,13 +374,13 @@ function foresee(view, cfg, unseen, env, ranked) {
     c[d1]++;
     let v = 0;
     const f1 = tsumoFan(c);
-    if (f1 >= 0) v = 6 * basePay(f1);
+    if (f1 >= 0) v = f1;
     else {
       for (let j = 0; j < 34; j++) {
         if (!c[j]) continue;
         c[j]--;
         let w = 0;
-        if (d2 !== null) { c[d2]++; const f2 = tsumoFan(c); c[d2]--; if (f2 >= 0) w = 0.85 * 6 * basePay(f2); }
+        if (d2 !== null) { c[d2]++; const f2 = tsumoFan(c); c[d2]--; if (f2 >= 0) w = 0.85 * f2; }
         w = Math.max(w, 0.9 * handEV(c, melds, view, unseen, inner, env).ev);
         if (w > v) v = w;
         c[j]++;

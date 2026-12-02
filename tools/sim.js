@@ -74,7 +74,7 @@ const se = (xs) => {
   return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, xs.length - 1) / xs.length);
 };
 console.log(`\n${N} ronde (duplicate), susunan meja ${LINEUP.join('/')}, seri ${pct(draws, N)}\n`);
-console.log('| Level | Tingkat menang | Zimo | Kena tembak | Rata-rata Kecik/ronde | Rata-rata fan menang | ms/keputusan |');
+console.log('| Level | Tingkat menang | Zimo | Kena tembak | Rata-rata Kecik/ronde | Rata-rata Kecik per menang | ms/keputusan |');
 console.log('|---|---|---|---|---|---|---|');
 for (const [l, s] of Object.entries(stats)) {
   console.log(`| ${l} | ${pct(s.wins, s.seats)} | ${pct(s.zimo, s.seats)} | ${pct(s.dealIn, s.seats)} | ${(s.chips / s.seats).toFixed(2)} ± ${se(s.perDeal).toFixed(2)} | ${(s.fan / Math.max(1, s.wins)).toFixed(2)} | ${(s.ms / s.decisions).toFixed(2)} |`);

@@ -3,6 +3,7 @@ import { Round, newMatch, applyResult } from './rules.js';
 import { kindOf, tileName, WIND_NAMES } from './tiles.js';
 import * as UI from './ui.js';
 import * as store from './storage.js';
+import { START_CHIPS } from './scoring.js';
 import * as Sound from './sound.js';
 import { decide, adviseDiscard } from './bot/brain.js';
 import { helpHTML, TUTORIAL } from './help.js';
@@ -18,7 +19,7 @@ const whileUpright = () => (landscape.matches ? new Promise((r) => {
   landscape.addEventListener('change', on);
 }) : null);
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();
@@ -168,7 +169,7 @@ function computeHints(req) {
   const view = round.viewFor(0);
   if (req.type !== 'turn') {
     const o = req.options;
-    UI.setHint(o.hu ? 'Petunjuk: kamu bisa <b>Hu</b> sekarang!' : 'Petunjuk: buka set hanya kalau tangan tetap punya minimal 1 tai.');
+    UI.setHint(o.hu ? 'Petunjuk: kamu bisa <b>Hu</b> sekarang!' : 'Petunjuk: buka set kalau mendekatkan ke kombinasi bernilai (bong bong, satu jenis).');
     return;
   }
   if (req.options.tsumo) { UI.setHint('Petunjuk: tanganmu lengkap — tekan <b>Hu</b>!'); return; }
@@ -256,6 +257,7 @@ function announce(ev) {
       UI.toast(`${UI.PLAYERS[e.seat].name}: ${word[0].toUpperCase() + word.slice(1)}!`);
       speak = `${nick(e.seat)} ${word}`;
     }
+    if (e.type === 'bonus') UI.toast(`${UI.PLAYERS[e.seat].name}: bonus ${e.reason} +${e.amount}`, 1300);
     if (e.type === 'flower' && round.phase !== 'deal') UI.toast(`${UI.PLAYERS[e.seat].name}: Bunga`, 700);
     if (e.type === 'tsumo' || e.type === 'hu') speak = `${nick(e.seat)} menang`;
     if (e.type === 'exhausted') speak = 'Seri';
@@ -377,10 +379,12 @@ function showResult(res) {
     html += `<p class="res-sub">${res.from === null ? 'Cu mo — ambil sendiri' : 'Dari buangan ' + names[res.from]}</p>`;
     const melds = round.melds[w].map((m) => `<div class="meld">${(m.concealed ? [m.kind, m.kind, m.kind, m.kind] : m.tiles.map(kindOf)).map((k) => UI.tileK(k)).join('')}</div>`).join('');
     const hand = res.hand.filter((t) => t !== res.winTile).sort((a, b) => kindOf(a) - kindOf(b)).map((t) => UI.tile(t)).join('');
-    html += `<div class="res-hand">${melds}<div class="meld">${hand}</div><div class="meld">${UI.tile(res.winTile, 'wait')}</div></div>`;
-    html += `<ul class="fan-list">${res.score.items.map((i) => `<li><span>${i.name}</span><b>+${i.fan}</b></li>`).join('')}</ul>`;
-    html += `<div class="fan-total"><span>Total${res.score.limit ? ' (batas maksimal)' : ''}</span><span>${res.score.fan} tai</span></div>`;
+    html += `<div class="res-hand">${melds}<div class="meld">${hand}</div>${res.winTile !== null ? `<div class="meld">${UI.tile(res.winTile, 'wait')}</div>` : ''}</div>`;
+    html += `<ul class="fan-list">${res.score.items.map((i) => `<li><span>${i.name}</span><b>${i.fan} Kecik</b></li>`).join('')}</ul>`;
+    html += `<div class="fan-total"><span>${res.from === null ? `Tiap lawan bayar ${res.score.each}` : `${names[res.from]} bayar`}</span><span>${res.score.fan} Kecik</span></div>`;
   }
+  const bonusLog = round.log.filter((e) => e.type === 'bonus');
+  if (bonusLog.length) html += `<p class="res-sub" style="margin-top:6px">Bonus selama ronde: ${bonusLog.map((e) => `${names[e.seat]} ${e.reason} +${e.amount}`).join(', ')} (sudah termasuk)</p>`;
   // tangan semua bot dibuka di akhir ronde (untuk belajar)
   const showHand = (s) => {
     const ms = round.melds[s].map((x) => `<div class="meld">${(x.concealed ? [x.kind, x.kind, x.kind, x.kind] : x.tiles.map(kindOf)).map((k) => UI.tileK(k)).join('')}</div>`).join('');
@@ -403,7 +407,7 @@ function showResult(res) {
 
 function startRound() {
   // bot yang bangkrut diisi ulang diam-diam; manusia memakai tombol isi ulang
-  for (let s = 1; s < 4; s++) if (match.chips[s] <= 0) match.chips[s] = 1000;
+  for (let s = 1; s < 4; s++) if (match.chips[s] <= 0) match.chips[s] = START_CHIPS;
   round = new Round({ dealer: match.dealer, roundWind: match.roundWind }).start();
   if (ui.level === 'sulit') {
     const seat = 1 + Math.floor(Math.random() * 3);
@@ -420,10 +424,7 @@ function startRound() {
 }
 
 function startMatch() {
-  const chips = store.load('chips', 1000);
-  if (chips <= 0) { refillPrompt(); return; }
-  match = newMatch(settings.length);
-  match.chips[0] = chips;
+  match = newMatch(settings.length); // tiap permainan baru semua pemain mulai START_CHIPS Kecik
   ui.level = settings.level;
   match.level = settings.level;
   UI.showScreen('screen-game');
@@ -453,13 +454,13 @@ function toMenu() {
 function refreshMenu() {
   const g = store.load('game', null);
   $('btn-continue').hidden = !(g && g.round);
-  const chips = store.load('chips', 1000);
+  const chips = store.load('chips', START_CHIPS);
   $('menu-chip-count').textContent = UI.fmt(chips);
   $('btn-refill').hidden = chips > 0;
 }
 
 function refillPrompt() {
-  UI.showModal(`<h2>Kecik habis</h2><p style="text-align:center">Isi ulang ke 1.000 Kecik? (Gratis — Kecik hanya mainan, tanpa uang sungguhan.)</p>
+  UI.showModal(`<h2>Kecik habis</h2><p style="text-align:center">Isi ulang ke ${START_CHIPS} Kecik? (Gratis — Kecik hanya mainan, tanpa uang sungguhan.)</p>
     <div class="modal-actions"><button class="btn" data-m="close">Batal</button><button class="btn gold" data-m="refill">Isi ulang Kecik</button></div>`);
 }
 
@@ -475,7 +476,7 @@ $('modal').addEventListener('click', (e) => {
   if (m === 'tut-next') return tutorial(Number(b.dataset.step));
   if (m === 'tut-skip') return tutorial(TUTORIAL.length);
   if (m === 'tutorial') { settings.tutorialDone = false; store.save('settings', settings); UI.closeModal(); UI.toast('Tutorial muncul saat main berikutnya'); return; }
-  if (m === 'refill') { store.save('chips', 1000); UI.closeModal(); refreshMenu(); UI.toast('Kecik diisi ulang'); }
+  if (m === 'refill') { store.save('chips', START_CHIPS); UI.closeModal(); refreshMenu(); UI.toast('Kecik diisi ulang'); }
   if (m === 'voicetest') { Sound.unlock(); Sound.say('Tiga bambu'); return; }
   if (m === 'log') return showLog();
   if (m === 'reload') { if (round && match) store.save('game', { match, round: round.phase === 'end' ? null : round.toJSON() }); location.reload(); return; }
@@ -559,7 +560,7 @@ $('modal').addEventListener('click', (e) => {
 
 function showStats() {
   const rate = stats.rounds ? Math.round((stats.wins / stats.rounds) * 100) : 0;
-  const best = stats.best ? `<div class="res-hand">${stats.best.hand.map((k) => UI.tileK(k)).join('')}</div><p style="text-align:center">${stats.best.fan} tai — ${stats.best.items.join(', ')}</p>` : '<p style="text-align:center;color:var(--muted)">Belum ada.</p>';
+  const best = stats.best ? `<div class="res-hand">${stats.best.hand.map((k) => UI.tileK(k)).join('')}</div><p style="text-align:center">${stats.best.fan} Kecik — ${stats.best.items.join(', ')}</p>` : '<p style="text-align:center;color:var(--muted)">Belum ada.</p>';
   UI.showModal(`<h2>Statistik</h2>
     <div class="stats-grid">
       <div class="stat"><b>${stats.rounds}</b><span>Ronde dimainkan</span></div>

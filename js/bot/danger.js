@@ -1,7 +1,7 @@
 // Model bahaya: seberapa mungkin sebuah jenis kartu menjadi kartu menang lawan.
 // Hanya memakai data publik dari view.
-import { kindOf, isSuited, suitOf, isDragon } from '../tiles.js';
-import { basePay, scoreHand, MIN_FAN } from '../scoring.js';
+import { kindOf, isSuited, suitOf } from '../tiles.js';
+import { scoreHand, MIN_FAN } from '../scoring.js';
 import { shanten, shantenStd } from '../hand.js';
 
 const PROG = [0.02, 0.02, 0.03, 0.04, 0.06, 0.09, 0.12, 0.16, 0.21, 0.27, 0.33, 0.4, 0.46, 0.52, 0.57, 0.62];
@@ -36,8 +36,8 @@ export function readOpponent(view, o, unseen) {
   const pongs = open.filter((m) => m.type !== 'chi').length;
   const allPong = pongs >= 2 && !open.some((m) => m.type === 'chi');
 
-  let fan = 1 + (flush >= 0 ? 2 : 0) + open.filter((m) => m.type !== 'chi' && (isDragon(m.kind) || m.kind === 27 + view.roundWind)).length + (allPong ? 1 : 0);
-  const loss = 2 * basePay(Math.min(5, fan));
+  // perkiraan Kecik yang dibayar pembuang: satu jenis ~75, semua bong ~50, biasa ~25
+  const loss = flush >= 0 ? 75 : allPong ? 50 : 25;
 
   // bobot tiap jenis sebagai kartu tunggu
   const w = new Array(34).fill(0);
@@ -61,7 +61,7 @@ export function readOpponent(view, o, unseen) {
   }
   const sum = w.reduce((a, b) => a + b, 0) || 1;
   const pk = w.map((x) => Math.min(0.9, (x / sum) * 2.3)); // rata-rata ~2.3 jenis tunggu
-  return { tenpai, pk, loss, flush, fan };
+  return { tenpai, pk, loss, flush };
 }
 
 // Lawan yang tangannya diintip: kartu tunggu & kebutuhan klaimnya diketahui pasti.
@@ -85,7 +85,7 @@ function exactOpponent(view, o) {
         const kinds = [];
         for (let j = 0; j < 34; j++) for (let n = 0; n < c[j]; n++) kinds.push(j);
         const sc = scoreHand({ kinds, melds, selfDrawn: false, seatWind, roundWind: view.roundWind, flowers: view.flowers[o].map(kindOf) });
-        if (sc && sc.fan >= MIN_FAN) exact[k] = basePay(sc.fan);
+        if (sc && sc.fan >= MIN_FAN) exact[k] = sc.fan;
       }
       c[k]--;
     }

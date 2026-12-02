@@ -1,7 +1,7 @@
 // Alur satu ronde (state machine tanpa UI) + pengelola pertandingan.
 // Dipakai sama oleh UI dan simulasi Node.
 import { kindOf, isFlower, makeWall, countsOf } from './tiles.js';
-import { scoreHand, payments, MIN_FAN } from './scoring.js';
+import { scoreHand, payments, special, BONUS, MIN_FAN, START_CHIPS } from './scoring.js';
 import { shanten } from './hand.js';
 
 export const next = (s) => (s + 1) % 4;
@@ -25,6 +25,7 @@ export class Round {
     this.flags = {};
     this.claim = null;
     this.result = null;
+    this.bonus = [0, 0, 0, 0]; // bonus kong & set bunga, dibayar langsung saat terjadi
     this.turnNo = 0;
     this._opts = null;
   }
@@ -48,8 +49,7 @@ export class Round {
       const i = this.hands[s].findIndex((t) => isFlower(kindOf(t)));
       if (i < 0) return true;
       const f = this.hands[s].splice(i, 1)[0];
-      this.flowers[s].push(f);
-      this.log.push({ seat: s, type: 'flower', tile: f });
+      if (this._flower(s, f)) return false;
       if (!this.wall.length) { this._endDraw(); return false; }
       this.hands[s].push(this.wall.pop());
     }
@@ -60,8 +60,7 @@ export class Round {
     if (!fromBack) this._luckySwap(s);
     let t = fromBack ? this.wall.pop() : this.wall.shift();
     while (isFlower(kindOf(t))) {
-      this.flowers[s].push(t);
-      this.log.push({ seat: s, type: 'flower', tile: t });
+      if (this._flower(s, t)) return false;
       if (!this.wall.length) { this._endDraw(); return false; }
       t = this.wall.pop();
       fromBack = true;
@@ -74,6 +73,36 @@ export class Round {
     this._opts = null;
     this.log.push({ seat: s, type: 'draw' });
     return true;
+  }
+
+// Bayar bonus langsung: `amt` dari tiap pembayar ke `s`.
+  _pay(s, payers, amt, reason) {
+    for (const p of payers) { this.bonus[p] -= amt; this.bonus[s] += amt; }
+    this.log.push({ seat: s, type: 'bonus', amount: amt * payers.length, reason });
+  }
+  _others(s) { return [0, 1, 2, 3].filter((p) => p !== s); }
+
+  // Kartu bunga masuk: bonus set bunga (4 bunga atau 4 musim), dan 7 bunga = langsung menang. true kalau ronde selesai.
+  _flower(s, f) {
+    this.flowers[s].push(f);
+    this.log.push({ seat: s, type: 'flower', tile: f });
+    const ks = this.flowers[s].map(kindOf);
+    const k = kindOf(f);
+    const g = k < 38 ? 34 : 38;
+    if ([0, 1, 2, 3].every((i) => ks.includes(g + i))) this._pay(s, this._others(s), BONUS.flowerSet, 'set bunga');
+    if (this.flowers[s].length === 7) { this._finishWin(s, null, special('sevenFlowers', true), null); return true; }
+    return false;
+  }
+
+  // Setelah kong: bonus kong, dan kong ketiga = langsung menang. from = pemberi (kong dari buangan) atau null.
+  _kongDone(s, from) {
+    if (from !== null) this._pay(s, [from], BONUS.kongGiven, 'kong');
+    else this._pay(s, this._others(s), BONUS.kongSelf, 'kong');
+    if (this.melds[s].filter((m) => m.type === 'kong').length === 3) {
+      this._finishWin(s, from, special('threeKong', from === null), null);
+      return true;
+    }
+    return false;
   }
 
   // "Bot beruntung": tukar kartu teratas dinding dengan kartu terbaik bagi bot dari beberapa kartu berikutnya.
@@ -195,6 +224,7 @@ export class Round {
         this.hands[s] = hand.filter((t) => kindOf(t) !== a.kind);
         this.melds[s].push({ type: 'kong', kind: a.kind, tiles, concealed: true, from: null });
         this.log.push({ seat: s, type: 'kong', kind: a.kind, concealed: true });
+        if (this._kongDone(s, null)) return;
         this.flags.afterKong = true;
         return this._draw(s, true);
       }
@@ -247,6 +277,7 @@ export class Round {
       m.type = 'kong';
       m.tiles.push(tile);
       this.log.push({ seat: from, type: 'kong', kind: k, added: true });
+      if (this._kongDone(from, null)) return;
       this.flags.afterKong = true;
       return this._draw(from, true);
     }
@@ -260,7 +291,7 @@ export class Round {
       this._takeFromRiver(from);
       this.melds[p].push({ type: n === 3 ? 'kong' : 'pong', kind: k, tiles: [...taken, tile], concealed: false, from });
       this.log.push({ seat: p, type: n === 3 ? 'kong' : 'pong', kind: k, from });
-      if (n === 3) { this.flags.afterKong = true; return this._draw(p, true); }
+      if (n === 3) { if (this._kongDone(p, from)) return; this.flags.afterKong = true; return this._draw(p, true); }
       return this._claimedTurn(p);
     }
     if (chiSeat !== undefined) {
@@ -303,15 +334,15 @@ export class Round {
 
   _finishWin(seat, from, score, tile) {
     const hand = this.hands[seat].slice();
-    if (from !== null) hand.push(tile);
-    this.result = { type: 'win', winner: seat, from, score, hand, winTile: tile, payments: payments(seat, from, score.fan) };
+    if (from !== null && tile !== null) hand.push(tile);
+    this.result = { type: 'win', winner: seat, from, score, hand, winTile: tile, payments: payments(seat, from, score).map((x, i) => x + this.bonus[i]), bonus: this.bonus.slice() };
     this.phase = 'end';
     this.claim = null;
     this.log.push({ seat, type: from === null ? 'tsumo' : 'hu', from, tile });
   }
 
   _endDraw() {
-    this.result = { type: 'draw', payments: [0, 0, 0, 0] };
+    this.result = { type: 'draw', payments: this.bonus.slice(), bonus: this.bonus.slice() };
     this.phase = 'end';
     this.claim = null;
     this.log.push({ type: 'exhausted' });
@@ -362,7 +393,7 @@ export class Round {
 }
 
 // ---------- Pertandingan ----------
-export function newMatch(length = 'east', startChips = 1000) {
+export function newMatch(length = 'east', startChips = START_CHIPS) {
   return { length, roundWind: 0, dealer: 0, handNo: 1, chips: [startChips, startChips, startChips, startChips], over: false };
 }
 

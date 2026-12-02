@@ -1,44 +1,26 @@
 // Halaman Bantuan & tutorial singkat.
-import { FAN, PAY_TABLE, MIN_FAN, MAX_FAN } from './scoring.js';
+import { PAYOUT, BONUS, START_CHIPS } from './scoring.js';
 
-// Contoh tangan per pola (notasi: b bambu, p lingkaran, m karakter, z kehormatan 1-7 = T S B U Merah Hijau Putih)
+// Contoh tangan per kombinasi (notasi: b bambu, p lingkaran, m karakter, z kehormatan 1-7 = T S B U Merah Hijau Putih)
 const EX = {
   chicken: '123b 456p 789m 444m 55p',
-  pingHu: '123b 456p 789m 234m 55p',
-  allChi: '123b 456b 789p 234m 55m',
-  allPong: '111b 999p 333m 555z 77p',
-  mixed: '123b 456b 789b 111z 99b',
-  pure: '123b 456b 789b 111b 99b',
-  dragon: '555z 123b 456p 789m 11m',
-  seatWind: '222z 123b 456p 789m 11m',
-  roundWind: '111z 123b 456p 789m 11m',
-  smallDragons: '555z 666z 77z 123b 456p',
-  bigDragons: '555z 666z 777z 123b 99p',
-  smallWinds: '111z 222z 333z 44z 123b',
-  bigWinds: '111z 222z 333z 444z 99b',
-  allHonors: '111z 222z 555z 666z 77z',
-  orphans: '19b 19p 19m 12345677z',
+  tuiTuiHu: '111b 999p 333m 555z 77p',
+  jaoIt: '123b 456b 789b 111z 99b',
+  jiTue: '11b 55b 22p 88p 33m 11z 77z',
+  itSik: '123b 456b 789b 111b 99b',
+  bongBongJaoIt: '111b 333b 777b 555z 99b',
+  jiTueJaoIt: '11b 22b 44b 55b 77b 88b 99b',
 };
 const NOTE = {
-  chicken: 'Tangan lengkap campuran ciak & bong tanpa pola bernilai. Boleh menang, bayaran paling kecil.',
-  pingHu: 'Keempat set ciak, tanpa bunga/musim sama sekali, pasangan bukan naga atau angin bernilai.',
-  allChi: 'Keempat set berupa urutan (ciak), tapi ada bunga atau pasangan bernilai.',
-  allPong: 'Keempat set berupa bong/kong.',
-  mixed: 'Satu jenis angka saja ditambah kartu kehormatan.',
-  pure: 'Seluruh tangan satu jenis angka, tanpa kehormatan.',
-  dragon: 'Tiap bong/kong naga (Merah, Hijau, Putih).',
-  seatWind: 'Bong/kong angin yang sama dengan angin kursimu.',
-  roundWind: 'Bong/kong angin yang sama dengan angin putaran.',
-  smallDragons: 'Dua bong naga + sepasang naga ketiga.',
-  bigDragons: 'Bong ketiga naga.',
-  smallWinds: 'Tiga bong angin + sepasang angin keempat.',
-  bigWinds: 'Bong keempat angin (tangan batas).',
-  allHonors: 'Seluruh tangan kartu kehormatan (tangan batas).',
-  orphans: 'Satu dari tiap 1, 9, angin, naga + satu kembaran (tangan batas).',
-  flower: 'Tiap bunga/musim bernomor sama dengan kursimu (Timur 1, Selatan 2, Barat 3, Utara 4).',
-  lastTile: 'Menang dengan kartu terakhir dinding (atau buangan terakhir).',
-  kongRep: 'Menang dengan kartu pengganti setelah kong.',
-  robKong: 'Menang dengan kartu yang dipakai lawan untuk kong tambahan.',
+  chicken: 'Tangan lengkap (4 set + 1 pasang) yang bukan kombinasi lain.',
+  tuiTuiHu: 'Keempat set berupa bong/kong.',
+  jaoIt: 'Satu jenis angka saja, ditambah kartu kehormatan (angin/naga).',
+  jiTue: 'Tujuh pasang apa saja (kembar 4 dihitung 2 pasang), harus tertutup.',
+  threeKong: 'Begitu punya 3 kong langsung menang, walau tangan belum lengkap.',
+  itSik: 'Seluruh tangan satu jenis angka, tanpa kehormatan.',
+  bongBongJaoIt: 'Semua bong/kong dan satu jenis angka (boleh ada kehormatan atau tidak).',
+  jiTueJaoIt: 'Kembar 7 yang semuanya satu jenis (boleh ada kehormatan).',
+  sevenFlowers: 'Begitu punya 7 bunga/musim langsung menang.',
 };
 
 function kindsOf(str) {
@@ -52,9 +34,8 @@ function kindsOf(str) {
 
 export function helpHTML(tileK) {
   const ex = (s) => `<div class="help-ex">${kindsOf(s).map((k) => tileK(k)).join('')}</div>`;
-  const pay = Object.entries(PAY_TABLE).map(([f, v]) => `<li><span>${f === '0' ? 'Chicken Hand' : f + ' tai'}</span><b>${v} Kecik</b></li>`).join('');
-  const fans = Object.entries(FAN).map(([key, [name, fan]]) =>
-    `<div class="help-fan"><span>${name}</span><b>${fan >= MAX_FAN ? 'batas (' + MAX_FAN + ')' : fan === 0 ? '0' : '+' + fan}</b></div>
+  const rows = Object.entries(PAYOUT).map(([key, [name, ron, each]]) =>
+    `<div class="help-fan"><span>${name}</span><b>${ron ? ron + ' / ' : ''}${each}×3</b></div>
      <p style="margin:2px 0;color:var(--muted)">${NOTE[key] || ''}</p>${EX[key] ? ex(EX[key]) : ''}`).join('');
   return `<h2>Bantuan</h2>
   <h3>Kartu</h3>
@@ -65,17 +46,21 @@ export function helpHTML(tileK) {
   <h3>Mengambil buangan</h3>
   <p><b>Bong</b> (3 kembar) dan <b>Kong</b> (4 kembar) dari pemain mana saja. <b>Ciak</b> (urutan 3 kartu sejenis) hanya dari pemain di kirimu. <b>Hu</b> dari siapa saja. Prioritas: Hu &gt; Bong/Kong &gt; Ciak. Menang dengan ambil sendiri disebut <b>Cu mo</b>. Tombol hanya muncul kalau aksinya sah.</p>
   <h3>Cara menang</h3>
-  <p>4 set + 1 pasang (atau Thirteen Orphans). Menang boleh dari buangan pemain mana saja. Tangan lengkap tanpa tai sama sekali tetap boleh Hu sebagai <b>Chicken Hand</b>, dibayar paling kecil (dasar ${PAY_TABLE[0]} Kecik). Makin banyak tai, makin besar bayarannya — contoh tai termudah: semua ciak, bong naga, bong angin kursi/putaran, atau bunga sesuai kursi. Seven Pairs tidak berlaku di gaya Singapura.</p>
+  <p>4 set + 1 pasang, atau Ji tue (kembar 7). Menang boleh dari buangan pemain mana saja. Tangan lengkap yang bukan kombinasi khusus dibayar sebagai <b>Chicken</b>. Kalau cocok beberapa kombinasi, dipakai yang bayarannya tertinggi.</p>
   ${ex('123b 456p 789m 555z 11m')}
-  <h3>Cara bayar</h3>
-  <p>Nilai dasar menurut tai (maksimal ${MAX_FAN} tai):</p>
-  <ul class="fan-list">${pay}</ul>
-  <p>Menang dari buangan: pembuang membayar <b>2×</b> nilai dasar, dua pemain lain masing-masing <b>1×</b>. Cu mo (ambil sendiri): ketiga lawan masing-masing membayar <b>2×</b>. Seri (dinding habis): tidak ada yang membayar. Bandar tetap bandar kalau menang atau seri.</p>
+  <h3>Cara bayar (Kecik)</h3>
+  <p>Semua pemain mulai dengan <b>${START_CHIPS} Kecik</b>. Angka di daftar bawah: <b>dari buangan</b> (hanya pembuang yang bayar) / <b>cu mo</b> (tiap lawan bayar, ×3).</p>
+  <ul class="fan-list">
+    <li><span>Bonus tangan sisa 1 kartu</span><b>+${BONUS.single[0]} / ${BONUS.single[1]}×3</b></li>
+    <li><span>Bonus kong (saat terjadi)</span><b>pemberi ${BONUS.kongGiven} / ${BONUS.kongSelf}×3</b></li>
+    <li><span>Bonus 1 set bunga (saat terjadi)</span><b>${BONUS.flowerSet}×3</b></li>
+  </ul>
+  <p>Bonus kong dan set bunga langsung dibayar walau ronde akhirnya seri. Seri (dinding habis): tidak ada bayaran lain. Bandar tetap bandar kalau menang atau seri.</p>
   <p style="color:var(--muted)">Kecik hanya mainan — tanpa uang sungguhan.</p>
   <h3>Suara bahasa Indonesia di iPhone</h3>
   <p>Kalau suara pengumuman terdengar kaku atau berlogat Inggris, pasang suara Indonesia: buka <b>Pengaturan iPhone → Aksesibilitas → Konten Lisan → Suara → Bahasa Indonesia</b>, lalu unduh <b>Damayanti (Ditingkatkan)</b>. Tutup lalu buka lagi game ini. Pastikan tombol senyap di samping iPhone tidak aktif.</p>
-  <h3>Daftar tai</h3>
-  ${fans}
+  <h3>Daftar kombinasi</h3>
+  ${rows}
   <div class="modal-actions"><button class="btn" data-m="tutorial">Ulangi tutorial</button><button class="btn gold" data-m="close">Tutup</button></div>`;
 }
 
@@ -84,5 +69,5 @@ export const TUTORIAL = [
   { pos: 'bottom', sel: '.board', title: 'Meja', text: 'Buangan tiap pemain ada di depan sisinya. Kartu bertanda emas adalah buangan terakhir. Di tengah: angin putaran dan sisa dinding.' },
   { pos: 'top', sel: '#actions', title: 'Aksi', text: 'Tombol Ciak, Bong, Kong, Hu, atau Lewati muncul di sini hanya saat aksi itu sah.' },
   { pos: 'bottom', sel: '#opp-2', title: 'Lawan', text: 'Tiga bot dengan gaya berbeda: Pak Agus agresif, Pak Wawan seimbang, Pak Roti hati-hati. Kapsul emas menunjukkan saldo Kecik.' },
-  { pos: 'bottom', sel: '#round-info', title: 'Tujuan', text: 'Bentuk 4 set + 1 pasang — Chicken Hand (tanpa tai) pun boleh. Nyalakan Petunjuk di Pengaturan kalau butuh saran buangan. Selamat bermain!' },
+  { pos: 'bottom', sel: '#round-info', title: 'Tujuan', text: 'Bentuk 4 set + 1 pasang (atau kembar 7). Makin istimewa kombinasinya, makin besar bayarannya. Nyalakan Petunjuk di Pengaturan kalau butuh saran buangan. Selamat bermain!' },
 ];

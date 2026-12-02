@@ -15,24 +15,22 @@ test('hampir menang tapi tidak sah', () => {
   assert.ok(!isWinningShape(counts('123b 456b 789p 111m 5z'), 0)); // 13 kartu
   assert.ok(!isWinningShape(counts('789b 123p 456m 55z'), 2)); // jumlah kartu salah untuk 2 set terbuka
 });
-test('seven pairs', () => {
+test('ji tue (kembar 7) sah, kembar 4 dihitung 2 pasang', () => {
   assert.ok(isSevenPairs(counts('1199b 2288p 33m 1177z')));
-  assert.ok(!isWinningShape(counts('1199b 2288p 33m 1177z'), 0)); // gaya Singapura: tidak sah
-  assert.ok(!isSevenPairs(counts('1111b 2288p 33m 1177z')));
-  assert.ok(!isWinningShape(counts('1199b 2288p 33m 1177z'), 1));
+  assert.ok(isWinningShape(counts('1199b 2288p 33m 1177z'), 0));
+  assert.ok(isSevenPairs(counts('1111b 2288p 33m 1177z')));
+  assert.ok(!isWinningShape(counts('1199b 2288p 33m 1177z'), 1)); // harus tertutup
+  assert.ok(!isSevenPairs(counts('1199b 2288p 34m 1177z')));
 });
-test('thirteen orphans', () => {
+test('thirteen orphans tidak dipakai lagi', () => {
   assert.ok(isThirteenOrphans(counts('19b 19p 19m 12345677z')));
-  assert.ok(isWinningShape(counts('19b 19p 19m 12345677z'), 0));
-  assert.ok(!isThirteenOrphans(counts('19b 19p 19m 12345668z'.replace('8', '6'))));
-  assert.ok(!isThirteenOrphans(counts('19b 19p 29m 12345677z')));
+  assert.ok(!isWinningShape(counts('19b 19p 19m 12345677z'), 0));
 });
 test('shanten', () => {
   assert.equal(shanten(counts('123b 456b 789p 111m 55z'), 0), -1);
   assert.equal(shanten(counts('123b 456b 789p 111m 5z'), 0), 0);
   assert.equal(shanten(counts('123b 456b 789p 11m 57z'), 0), 1);
-  assert.equal(shanten(counts('19b 19p 19m 1234567z'), 0), 0);
-
+  assert.equal(shanten(counts('1199b 2288p 33m 117z'), 0), 0); // siap ji tue
   assert.equal(shantenStd(counts('123p 5z'), 3), 0);
   assert.equal(shantenStd(counts('123b 456b 789p 111m 5z'), 0, { noChi: true }) > 0, true);
 });
