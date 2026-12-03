@@ -14,3 +14,5 @@
 .ol-players li.bot { opacity: .6; }
 .ol-players li.me { border-color: var(--gold); }
 .ol-link { color: var(--gold); }
+/* ⚙ disembunyikan di versi online: tombol suara tetap di kanan */
+.topbar [data-act="settings"][hidden] + [data-act="mute"] { margin-left: auto; }

@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '33'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '34'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -208,7 +208,7 @@ function syncSeats(players) {
         if (!H || (q && q.online !== false)) return;
         UI.toast(`${H.names[s]} keluar — digantikan bot`, 2500);
         delete H.humans[s];
-        H.names[s] = `${q?.name || BOTS[s - 1][0]} (bot)`;
+        H.names[s] = `[Bot] ${q?.name || BOTS[s - 1][0]}`;
         publish(); pump();
       }, 15000);
     }
@@ -221,7 +221,7 @@ async function hostStart() {
   const players = room.players || {};
   const humans = {};
   for (let s = 0; s < 4; s++) if (players[s] && (s === 0 || players[s].online !== false)) humans[s] = players[s].uid;
-  const names = [0, 1, 2, 3].map((s) => players[s]?.name || BOTS[s - 1][0]);
+  const names = [0, 1, 2, 3].map((s) => (humans[s] !== undefined ? players[s].name : `[Bot] ${BOTS[s - 1][0]}`));
   H = { match: newMatch('endless'), names, humans, round: null, busy: false };
   await net.update(`rooms/${code}/meta`, { status: 'playing' });
   newRound();
@@ -355,7 +355,7 @@ function renderGame() {
 }
 
 function announce(e, fresh) {
-  const who = e.seat === mySeat ? 'Kamu' : pub.names[e.seat];
+  const who = e.seat === mySeat ? 'Kamu' : pub.names[e.seat].replace(/^\[Bot\] /, '');
   if (e.type === 'discard') {
     fresh.discard = e.tile;
     Sound.play('tile');
