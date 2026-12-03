@@ -13,7 +13,7 @@ import { shanten } from './hand.js';
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();
@@ -454,14 +454,6 @@ function toMenu() {
 function refreshMenu() {
   const g = store.load('game', null);
   $('btn-continue').hidden = !(g && g.round);
-  const chips = store.load('chips', START_CHIPS);
-  $('menu-chip-count').textContent = UI.fmt(chips);
-  $('btn-refill').hidden = chips > 0;
-}
-
-function refillPrompt() {
-  UI.showModal(`<h2>Kecik habis</h2><p style="text-align:center">Isi ulang ke ${START_CHIPS} Kecik? (Gratis — Kecik hanya mainan, tanpa uang sungguhan.)</p>
-    <div class="modal-actions"><button class="btn" data-m="close">Batal</button><button class="btn gold" data-m="refill">Isi ulang Kecik</button></div>`);
 }
 
 // ---------- Modal & menu ----------
@@ -476,7 +468,6 @@ $('modal').addEventListener('click', (e) => {
   if (m === 'tut-next') return tutorial(Number(b.dataset.step));
   if (m === 'tut-skip') return tutorial(TUTORIAL.length);
   if (m === 'tutorial') { settings.tutorialDone = false; store.save('settings', settings); UI.closeModal(); UI.toast('Tutorial muncul saat main berikutnya'); return; }
-  if (m === 'refill') { store.save('chips', START_CHIPS); UI.closeModal(); refreshMenu(); UI.toast('Kecik diisi ulang'); }
   if (m === 'voicetest') { Sound.unlock(); Sound.say('Tiga bambu'); return; }
   if (m === 'log') return showLog();
   if (m === 'reload') { if (round && match) store.save('game', { match, round: round.phase === 'end' ? null : round.toJSON() }); location.reload(); return; }
@@ -497,7 +488,6 @@ document.addEventListener('click', (e) => {
     } else startMatch();
   }
   if (a === 'continue') { Sound.unlock(); Sound.say('Selamat bermain'); resume(); }
-  if (a === 'refill') refillPrompt();
   if (a === 'menu') {
     UI.showModal(`<h2>Jeda</h2><div class="modal-actions" style="flex-direction:column">
       <button class="btn gold" data-m="close">Kembali ke meja</button>

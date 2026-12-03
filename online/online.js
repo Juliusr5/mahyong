@@ -6,13 +6,13 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js';
+import { connect, isLocal } from './net.js?v=36';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '35'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '36'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -101,7 +101,7 @@ async function joinRoom(c) {
 
 function enterRoom(c) {
   code = c;
-  markOnline(c);
+  unsubs.push(net.onConnected(() => { if (code === c && !document.hidden) markOnline(c); }));
   const p = new URLSearchParams(location.search).get('p');
   history.replaceState(null, '', `?meja=${c}${isLocal() ? '&lokal=1' : ''}${p ? '&p=' + p : ''}`);
   unsubs.push(net.on(`rooms/${c}`, onRoom));
@@ -294,10 +294,16 @@ async function pump() {
       H.round.result.applied = true;
     }
     publish();
+  } catch (err) {
+    console.error('bot macet', err);
   } finally {
-    H.busy = false;
+    if (H) H.busy = false;
   }
 }
+// jaring pengaman: kalau ada giliran bot yang tertinggal (mis. timer tertunda di latar belakang), jalankan lagi
+setInterval(() => {
+  if (isHost && H && !H.busy && H.round && H.round.phase !== 'end' && H.round.pending().some((p) => !isHuman(p.seat))) pump();
+}, 3000);
 
 async function onActions(acts) {
   if (!H) return;
@@ -495,4 +501,10 @@ async function checkUpdate() {
   } catch { /* offline: abaikan */ }
 }
 checkUpdate();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkUpdate();
+  // ditinggal (layar dikunci / pindah aplikasi): langsung lapor offline supaya kursi segera dimainkan bot
+  if (!code || mySeat < 0 || leaving || isHost) return;
+  if (document.hidden) net.update(`rooms/${code}/players/${mySeat}`, { online: false });
+  else markOnline(code);
+});

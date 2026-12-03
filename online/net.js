@@ -30,6 +30,8 @@ async function firebaseNet() {
     on: (p, cb) => db.onValue(r(p), (s) => cb(s.val())),
     dropOnDisconnect: (p) => db.onDisconnect(r(p)).remove(),
     updateOnDisconnect: (p, o) => db.onDisconnect(r(p)).update(o),
+    // onDisconnect hangus setelah terpakai sekali, jadi harus dipasang ulang tiap kali tersambung lagi
+    onConnected: (cb) => db.onValue(r('.info/connected'), (s) => { if (s.val()) cb(); }),
   };
 }
 
@@ -74,6 +76,7 @@ function localNet() {
       return () => subs.delete(s);
     },
     dropOnDisconnect: () => {},
+    onConnected: (cb) => { cb(); return () => {}; },
     updateOnDisconnect: (p, o) => window.addEventListener('pagehide', () => write((db) => { for (const [k, v] of Object.entries(o)) put(db, p + '/' + k, v); })),
   };
 }
