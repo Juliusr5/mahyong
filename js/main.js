@@ -13,7 +13,7 @@ import { shanten } from './hand.js';
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();
@@ -597,3 +597,17 @@ document.addEventListener('pointerdown', () => Sound.unlock(), { passive: true }
 document.addEventListener('touchend', () => Sound.unlock(), { passive: true });
 refreshMenu();
 window.__mj = { get round() { return round; }, get match() { return match; }, WIND_NAMES, redraw: () => draw() };
+
+// Pemeriksa versi: kalau server punya versi lebih baru, muat ulang (dengan alamat baru agar tidak memakai simpanan lama).
+async function checkUpdate() {
+  try {
+    const v = (await (await fetch('version.txt?ts=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!v || v === APP_VERSION || new URLSearchParams(location.search).get('v') === v) return; // sudah dicoba: cegah muat ulang berulang
+    if (document.getElementById('screen-game').classList.contains('active')) { UI.toast('Versi baru tersedia — buka ulang game setelah ronde ini', 3000); return; }
+    const u = new URL(location.href);
+    u.searchParams.set('v', v);
+    location.replace(u.toString());
+  } catch { /* offline: abaikan */ }
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });

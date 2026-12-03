@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '34'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '35'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -482,3 +482,17 @@ $('modal').addEventListener('click', (e) => { if (e.target.closest('[data-m=leav
 
 // Undangan lewat link: langsung isi kode
 if (urlCode && localStorage.getItem('mjonline.name')) status(`Kode meja ${urlCode.toUpperCase()} terisi — tekan Gabung.`);
+
+// Pemeriksa versi: kalau server punya versi lebih baru, muat ulang (dengan alamat baru agar tidak memakai simpanan lama).
+async function checkUpdate() {
+  try {
+    const v = (await (await fetch('../version.txt?ts=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!v || v === ONLINE_VERSION || new URLSearchParams(location.search).get('v') === v) return; // sudah dicoba: cegah muat ulang berulang
+    if (code && room?.meta?.status === 'playing') { UI.toast('Versi baru tersedia — buka ulang game setelah ronde ini', 3000); return; }
+    const u = new URL(location.href);
+    u.searchParams.set('v', v);
+    location.replace(u.toString());
+  } catch { /* offline: abaikan */ }
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });

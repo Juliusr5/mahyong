@@ -1,6 +1,6 @@
 // Service worker: simpan semua file agar game bisa dimainkan offline.
 // Naikkan VERSION setiap kali file berubah agar HP mengambil versi baru.
-const VERSION = 'mjz-v34';
+const VERSION = 'mjz-v35';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.json',
   'js/main.js', 'js/ui.js', 'js/art.js', 'js/tiles.js', 'js/hand.js', 'js/rules.js', 'js/scoring.js',
@@ -17,7 +17,7 @@ self.addEventListener('activate', (e) => {
 });
 // Jaringan dulu (selalu dapat versi terbaru saat online), cache kalau offline.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || e.request.url.includes('version.txt')) return;
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).then((r) => {
       if (r.ok && new URL(e.request.url).origin === location.origin) {
