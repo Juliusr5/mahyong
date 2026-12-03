@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
+const ONLINE_VERSION = '32'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -26,6 +27,7 @@ $('ol-name').value = localStorage.getItem('mjonline.name') || '';
 const urlCode = new URLSearchParams(location.search).get('meja');
 if (urlCode) $('ol-code').value = urlCode.toUpperCase();
 status(isLocal() ? 'Mode uji lokal (Firebase belum diatur): buka beberapa tab untuk mencoba.' : '');
+$('ol-version').textContent = 'Versi ' + ONLINE_VERSION;
 
 function status(t) { $('ol-status').textContent = t; }
 function myName() {
@@ -465,7 +467,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   if (b.dataset.act === 'menu') {
-    UI.showModal(`<h2>Menu</h2><p style="text-align:center">Kode meja: <b>${code}</b></p>
+    UI.showModal(`<h2>Menu</h2><p style="text-align:center">Kode meja: <b>${code}</b><br><small style="color:var(--muted)">Versi ${ONLINE_VERSION}</small></p>
       <div class="modal-actions" style="flex-direction:column">
         <button class="btn gold" data-m="close">Kembali ke meja</button>
         <button class="btn" data-m="leave">${isHost ? 'Tutup meja (semua keluar)' : 'Keluar meja'}</button></div>`);
