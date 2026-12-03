@@ -12,7 +12,7 @@ const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '32'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '33'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;

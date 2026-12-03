@@ -10,7 +10,7 @@ Main: **https://juliusr5.github.io/mahyong/**
 - Ketuk kartu sekali untuk memilih (terangkat), ketuk lagi atau tekan **Buang** untuk membuang.
 - Tombol **Ciak / Bong / Kong / Hu / Lewati** hanya muncul kalau aksinya sah. Ciak hanya dari pemain di kiri; **Hu boleh dari buangan pemain mana saja** (termasuk yang di kanan).
 - Menang = 4 set + 1 pasang, atau **Ji tue** (kembar 7, kembar 4 = 2 pasang). 144 kartu. Semua pemain mulai **300 Kecik**.
-- Bayaran langsung dalam Kecik — *dari buangan* (hanya pembuang yang bayar) / *cu mo* (tiap lawan bayar): Chicken 20 / 10, Tui tui hu 50 / 10, Jao it 50 / 10, Ji tue 70 / 45, It sik 100 / 60, Bong bong jao it 100 / 60, Ji tue jao it 100 / 60. Kalau cocok beberapa, dipakai yang tertinggi.
+- Bayaran langsung dalam Kecik — *dari buangan* (hanya pembuang yang bayar) / *cu mo* (tiap lawan bayar): Chicken 20 / 10, Tui tui hu 50 / 10, Jao it 50 / 30, Ji tue 70 / 45, It sik 100 / 60, Bong bong jao it 100 / 60, Ji tue jao it 100 / 60. Kalau cocok beberapa, dipakai yang tertinggi.
 - Menang langsung: **3 kong** (dari buangan 70 / cu mo 45 per orang), **7 bunga** (45 per orang). Bonus tangan sisa 1 kartu: +15 dari pembuang / +5 per orang. Bonus saat terjadi: kong (pemberi 5 / tiap orang 2), 1 set bunga (tiap orang 4). Semua angka diatur di `js/scoring.js` (`PAYOUT`, `BONUS`, `START_CHIPS`).
 - Ketuk kartu mana pun (di tangan atau di meja) untuk melihat namanya. Nyalakan **Petunjuk** di Pengaturan untuk saran buangan, kartu yang ditunggu, dan peringatan kartu berbahaya. Daftar tai lengkap ada di menu **Bantuan**.
 

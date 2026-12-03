@@ -20,9 +20,11 @@ test('tui tui hu 50 / 10 per orang', () => {
   assert.equal(r.key, 'tuiTuiHu'); assert.equal(r.fan, 50);
   assert.equal(tsu('111b 999p 333m 555z 77p').each, 10);
 });
-test('jao it 50 / 10, it sik 100 / 60', () => {
+test('jao it 50 / 30 per orang, it sik 100 / 60', () => {
   assert.equal(ron('123b 456b 789b 111z 99b').key, 'jaoIt');
   assert.equal(ron('123b 456b 789b 111z 99b').fan, 50);
+  assert.equal(tsu('123b 456b 789b 111z 99b').each, 30);
+  assert.equal(tsu('123b 456b 789b 111z 99b').fan, 90);
   const p = tsu('123b 456b 789b 111b 99b');
   assert.equal(p.key, 'itSik'); assert.equal(p.each, 60); assert.equal(p.fan, 180);
 });

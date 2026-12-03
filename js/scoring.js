@@ -11,7 +11,7 @@ export const START_CHIPS = 300;
 export const PAYOUT = {
   chicken: ['Chicken', 20, 10],
   tuiTuiHu: ['Tui tui hu (semua bong)', 50, 10],
-  jaoIt: ['Jao it (satu jenis + kehormatan)', 50, 10],
+  jaoIt: ['Jao it (satu jenis + kehormatan)', 50, 30],
   jiTue: ['Ji tue (kembar 7)', 70, 45],
   threeKong: ['Tiga kong', 70, 45],
   itSik: ['It sik (satu jenis murni)', 100, 60],

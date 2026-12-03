@@ -44,7 +44,7 @@ function plansFor(melds, c, full) {
     if (others.some((x) => meldSuits.has(x))) continue;
     if (suitCount[s] + suitCount[3] >= 7) {
       const g = [0, 1, 2, 3].map((x) => x === s || x === 3);
-      P.push({ id: 'campur' + s, base: 42, fn: (x) => shantenStd(x, nM, { groups: g }) });
+      P.push({ id: 'campur' + s, base: 66, fn: (x) => shantenStd(x, nM, { groups: g }) });
     }
     if (!meldSuits.has(3) && suitCount[s] >= 8) {
       const g = [0, 1, 2, 3].map((x) => x === s);
