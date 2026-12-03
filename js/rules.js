@@ -264,7 +264,8 @@ export class Round {
     const { phase, from, tile, responses } = this.claim;
     const order = [1, 2, 3].map((d) => (from + d) % 4);
     const by = (type) => order.find((p) => responses.get(p)?.type === type);
-    const huSeat = by('hu');
+    // Bong/Ciak/Kong yang membuat tangan lengkap dihitung menang (Hu), bukan disuruh buang
+    const huSeat = order.find((p) => { const t = responses.get(p)?.type; return t === 'hu' || (t && t !== 'pass' && this.claim.opts.get(p)?.hu); });
     if (huSeat !== undefined) {
       const score = this.claim.opts.get(huSeat).hu;
       if (phase === 'claim') this._takeFromRiver(from);
@@ -372,10 +373,11 @@ export class Round {
       peek: Object.fromEntries(peek.filter((p) => p !== seat).map((p) => [p, this.hands[p].slice()])),
       hand: this.hands[seat].slice(),
       drawn: this.turn === seat ? this.drawn : null,
-      melds: this.melds.map((ms) => ms.map((m) => ({
-        type: m.type, kind: m.kind, concealed: m.concealed, from: m.from,
-        tiles: m.concealed && seat !== this.melds.indexOf(ms) ? [] : m.tiles.slice(),
-      }))),
+      // kong tertutup lawan tidak terlihat sama sekali (kecuali untuk bot pengintip)
+      melds: this.melds.map((ms, p) => ms.map((m) => {
+        const hidden = m.concealed && p !== seat && !peek.includes(p);
+        return { type: m.type, kind: hidden ? null : m.kind, concealed: m.concealed, from: m.from, tiles: hidden ? [] : m.tiles.slice() };
+      })),
       flowers: this.flowers.map((f) => f.slice()),
       discards: this.discards.map((d) => d.slice()),
       discardLog: this.discardLog.map((d) => ({ ...d })),

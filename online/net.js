@@ -29,6 +29,7 @@ async function firebaseNet() {
     remove: (p) => db.remove(r(p)),
     on: (p, cb) => db.onValue(r(p), (s) => cb(s.val())),
     dropOnDisconnect: (p) => db.onDisconnect(r(p)).remove(),
+    updateOnDisconnect: (p, o) => db.onDisconnect(r(p)).update(o),
   };
 }
 
@@ -73,5 +74,6 @@ function localNet() {
       return () => subs.delete(s);
     },
     dropOnDisconnect: () => {},
+    updateOnDisconnect: (p, o) => window.addEventListener('pagehide', () => write((db) => { for (const [k, v] of Object.entries(o)) put(db, p + '/' + k, v); })),
   };
 }

@@ -246,3 +246,71 @@ test('set bunga dapat bonus langsung, tujuh bunga langsung menang', () => {
   assert.equal(r.result.score.key, 'sevenFlowers');
   assert.deepEqual(r.result.payments, [-49, 147, -49, -49]);
 });
+
+test('2 pasang + 3 set: Hu dari buangan & cu mo terdeteksi (dengan/tanpa set terbuka)', () => {
+  const mk = (hands, meldsOf1 = []) => {
+    const used = new Set();
+    const r = new Round({ dealer: 0 });
+    r.hands = hands.map((h) => idsFor(kinds(h), used));
+    r.melds[1] = meldsOf1.map((m) => ({ type: 'pong', kind: kinds(m)[0], tiles: idsFor(kinds(m + m[0] + m[0] + m.slice(-1)).slice(0, 3), used), concealed: false, from: 2 }));
+    return { r, used };
+  };
+  // dari buangan: pemain 1 menunggu 1z atau 2z
+  {
+    const { r, used } = mk(['111222333p 99m 3z', '123b 456p 789m 11z 22z', '678p 678m 44z 666z 4z', '1235679m 33b 55b 7z']);
+    const d = idsFor(kinds('1z'), used)[0];
+    r.hands[0].push(d);
+    r.wall = r.wall.filter((t) => !used.has(t) && kindOf(t) < 34);
+    r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: false };
+    r.act(0, { type: 'discard', tile: d });
+    const p = r.pending().find((x) => x.seat === 1);
+    assert.ok(p && p.options.hu, 'Hu dari buangan harus muncul');
+  }
+  // cu mo: pemain 1 mengambil 2z
+  {
+    const { r, used } = mk(['111222333p 99m 3z', '123b 456p 789m 11z 22z', '678p 678m 44z 666z 4z', '1235679m 33b 55b 7z']);
+    const t = idsFor(kinds('2z'), used)[0];
+    r.wall = [t, ...r.wall.filter((x) => !used.has(x) && kindOf(x) < 34)];
+    r.flags = {};
+    r._draw(1, false);
+    assert.ok(r.turnOptions().tsumo, 'Cu mo harus muncul');
+  }
+  // dengan 2 set terbuka: tangan 456p 11z 22z + 1z dari buangan
+  {
+    const used = new Set();
+    const r = new Round({ dealer: 0 });
+    r.hands = ['111222333p 99m 3z', '456p 11z 22z', '678p 678m 44z 666z 4z', '1235679m 33b 55b 7z'].map((h) => idsFor(kinds(h), used));
+    r.melds[1] = [kinds('7b')[0], kinds('8m')[0]].map((k) => ({ type: 'pong', kind: k, tiles: idsFor([k, k, k], used), concealed: false, from: 2 }));
+    const d = idsFor(kinds('2z'), used)[0];
+    r.hands[0].push(d);
+    r.wall = r.wall.filter((x) => !used.has(x) && kindOf(x) < 34);
+    r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: false };
+    r.act(0, { type: 'discard', tile: d });
+    assert.ok(r.pending().find((x) => x.seat === 1)?.options.hu, 'Hu dengan set terbuka harus muncul');
+  }
+});
+
+test('menekan Bong pada kartu yang membuat tangan lengkap otomatis menang', () => {
+  const used = new Set();
+  const r = new Round({ dealer: 0 });
+  r.hands = ['111222333p 99m 3z', '123b 456p 789m 11z 22z', '678p 678m 44z 666z 4z', '1235679m 33b 55b 7z'].map((h) => idsFor(kinds(h), used));
+  const d = idsFor(kinds('1z'), used)[0];
+  r.hands[0].push(d);
+  r.wall = r.wall.filter((t) => !used.has(t) && kindOf(t) < 34);
+  r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: false };
+  r.act(0, { type: 'discard', tile: d });
+  for (const p of r.pending()) r.act(p.seat, p.seat === 1 ? { type: 'pong' } : { type: 'pass' });
+  assert.equal(r.phase, 'end');
+  assert.equal(r.result.winner, 1);
+  assert.equal(r.result.from, 0);
+});
+
+test('kong tertutup tidak terlihat oleh lawan (jenis & kartu), terlihat oleh pemiliknya', () => {
+  const r = new Round({ dealer: 0 }).start();
+  const tiles = [0, 1, 2, 3];
+  r.melds[1].push({ type: 'kong', kind: 0, tiles, concealed: true, from: null });
+  assert.equal(r.viewFor(0).melds[1][0].kind, null);
+  assert.deepEqual(r.viewFor(0).melds[1][0].tiles, []);
+  assert.equal(r.viewFor(1).melds[1][0].kind, 0);
+  assert.equal(r.viewFor(2, [1]).melds[1][0].kind, 0); // bot pengintip
+});

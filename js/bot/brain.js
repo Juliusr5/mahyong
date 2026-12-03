@@ -24,7 +24,7 @@ export function unseenCounts(view) {
   view.discards.forEach((d) => d.forEach((t) => see(kindOf(t))));
   view.melds.forEach((ms) => ms.forEach((m) => {
     if (m.tiles.length) m.tiles.forEach((t) => see(kindOf(t)));
-    else for (let i = 0; i < 4; i++) see(m.kind);
+    else if (m.kind != null) for (let i = 0; i < 4; i++) see(m.kind); // kong tertutup lawan: tidak diketahui
   }));
   return u.map((x) => Math.max(0, x));
 }

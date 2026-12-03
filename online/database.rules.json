@@ -8,7 +8,7 @@
         },
         "players": {
           "$seat": {
-            ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid || root.child('rooms').child($code).child('meta/host').val() === auth.uid)"
+            ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid || newData.child('name').val() === data.child('name').val() || root.child('rooms').child($code).child('meta/host').val() === auth.uid)"
           }
         },
         "state": {

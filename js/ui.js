@@ -27,9 +27,13 @@ export function tileK(k, cls = '', attrs = '') {
 export const tile = (id, cls = '') => tileK(kindOf(id), cls);
 export const back = (cls = '') => `<div class="tile back ${cls}"></div>`;
 
-function meldHTML(m, fresh) {
+// Kong tertutup milik lawan: 4 kartu tertutup sampai ada yang menang (hide), atau kalau jenisnya tidak diketahui.
+function meldHTML(m, fresh, hide = false) {
   const cls = fresh ? 'flip' : '';
-  if (m.type === 'kong' && m.concealed) return `<div class="meld">${back(cls)}${tileK(m.kind, cls)}${tileK(m.kind, cls)}${back(cls)}</div>`;
+  if (m.type === 'kong' && m.concealed) {
+    if (hide || m.kind == null) return `<div class="meld">${back(cls).repeat(4)}</div>`;
+    return `<div class="meld">${back(cls)}${tileK(m.kind, cls)}${tileK(m.kind, cls)}${back(cls)}</div>`;
+  }
   const ks = m.tiles.map(kindOf);
   return `<div class="meld">${ks.map((k) => tileK(k, cls)).join('')}</div>`;
 }
@@ -61,7 +65,7 @@ export function render(r, match, ui) {
     const fl = r.flowers[s].length ? `<div class="pcount">${r.flowers[s].length} bunga</div>` : '';
     const n = r.hands[s].length;
     const stand = `<div class="stand" aria-label="${n} kartu">${'<i></i>'.repeat(n)}<b>${n}</b></div>`;
-    const melds = r.melds[s].length ? `<div class="omelds">${r.melds[s].map((m, i) => meldHTML(m, ui.fresh?.meld === `${s}:${i}`)).join('')}</div>` : '';
+    const melds = r.melds[s].length ? `<div class="omelds">${r.melds[s].map((m, i) => meldHTML(m, ui.fresh?.meld === `${s}:${i}`, r.phase !== 'end')).join('')}</div>` : '';
     $('opp-' + s).innerHTML = s === 1 ? melds + stand + pinfo(r, match, s) : pinfo(r, match, s) + stand + melds + (s === 2 ? fl : '');
   }
   // tengah meja: semua buangan jadi satu, urut waktu, tumbuh dari tengah ke pinggir
@@ -139,7 +143,7 @@ export function renderHand(r, ui) {
 // Isi jendela "perbesar": tiap pemain dengan set terbuka & buangannya dalam ukuran besar.
 export function discardsHTML(r) {
   const rows = [0, 1, 2, 3].map((s) => {
-    const melds = r.melds[s].map((m) => meldHTML(m, '')).join('');
+    const melds = r.melds[s].map((m) => meldHTML(m, '', s !== 0 && r.phase !== 'end')).join('');
     const disc = r.discardLog.filter((d) => d.seat === s && !d.claimed).map((d) => tile(d.tile)).join('');
     return `<div class="reveal"><div class="reveal-name">${PLAYERS[s].name}</div>
       ${melds ? `<div class="reveal-tiles zoom">${melds}</div>` : ''}

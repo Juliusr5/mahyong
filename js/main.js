@@ -19,7 +19,7 @@ const whileUpright = () => (landscape.matches ? new Promise((r) => {
   landscape.addEventListener('change', on);
 }) : null);
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();

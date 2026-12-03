@@ -83,6 +83,10 @@ async function joinRoom(c) {
   if (!meta || meta.status === 'closed') return status('Meja tidak ditemukan.');
   const players = (await net.get(`rooms/${c}/players`)) || {};
   let seat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid);
+  // orang yang sama dari perangkat/aplikasi lain (mis. Safari vs ikon layar utama): ambil alih kursinya
+  const same = [1, 2, 3].find((s) => players[s] && players[s].name.trim().toLowerCase() === name.toLowerCase());
+  if (seat === undefined && players[0]?.name.trim().toLowerCase() === name.toLowerCase()) return status('Nama ini dipakai room master. Buka dari aplikasi/perangkat yang dipakai untuk membuat meja.');
+  if (seat === undefined && same !== undefined) { seat = same; await net.set(`rooms/${c}/players/${seat}`, { uid: net.uid, name: players[same].name, online: true }); }
   if (seat === undefined) {
     if (meta.status !== 'lobby') return status('Permainan di meja ini sudah dimulai.');
     seat = [0, 1, 2, 3].find((s) => !players[s]);
@@ -95,10 +99,20 @@ async function joinRoom(c) {
 
 function enterRoom(c) {
   code = c;
+  markOnline(c);
   const p = new URLSearchParams(location.search).get('p');
   history.replaceState(null, '', `?meja=${c}${isLocal() ? '&lokal=1' : ''}${p ? '&p=' + p : ''}`);
   unsubs.push(net.on(`rooms/${c}`, onRoom));
   unsubs.push(net.on(`priv/${c}/${net.uid}`, (v) => { priv = v ? JSON.parse(v) : null; renderGame(); }));
+}
+
+// Lapor 'masih terhubung'; saat HP terputus/aplikasi ditutup, server menandai offline otomatis.
+async function markOnline(c) {
+  const players = (await net.get(`rooms/${c}/players`)) || {};
+  const s = [0, 1, 2, 3].find((x) => players[x]?.uid === net.uid);
+  if (s === undefined) return;
+  await net.update(`rooms/${c}/players/${s}`, { online: true });
+  net.updateOnDisconnect(`rooms/${c}/players/${s}`, { online: false });
 }
 
 function share() {
@@ -108,13 +122,24 @@ function share() {
   else navigator.clipboard?.writeText(`${text} ${url}`).then(() => UI.toast('Link disalin'));
 }
 
+function kicked() {
+  unsubs.splice(0).forEach((u) => u());
+  code = null; room = null; pub = null; priv = null; H = null; mySeat = -1;
+  UI.closeModal();
+  UI.showScreen('screen-menu');
+}
+
+let leaving = false;
 async function leave() {
+  leaving = true;
   if (isHost) await net.update(`rooms/${code}/meta`, { status: 'closed' });
   else if (room?.meta?.status === 'lobby' && mySeat >= 0) await net.remove(`rooms/${code}/players/${mySeat}`);
+  else if (mySeat >= 0) await net.update(`rooms/${code}/players/${mySeat}`, { online: false });
   unsubs.splice(0).forEach((u) => u());
   code = null; room = null; pub = null; priv = null; H = null;
   history.replaceState(null, '', location.pathname);
   UI.showScreen('screen-menu');
+  leaving = false;
 }
 
 function onRoom(r) {
@@ -122,13 +147,18 @@ function onRoom(r) {
   if (!r || !r.meta) return;
   if (r.meta.status === 'closed') { UI.toast('Room master menutup meja', 2000); leave(); return; }
   const players = r.players || {};
+  const wasSeated = mySeat >= 0;
   mySeat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid) ?? -1;
+  if (wasSeated && mySeat < 0) { UI.toast('Kamu masuk dari perangkat lain', 2500); kicked(); return; }
+  // perangkat lama yang terputus bisa menandai kursi ini offline; selama aku masih membuka game, tandai online lagi
+  if (mySeat >= 0 && players[mySeat].online === false && !document.hidden && !leaving) net.update(`rooms/${code}/players/${mySeat}`, { online: true });
   isHost = r.meta.host === net.uid;
   ui.level = r.meta.level || 'sedang';
   if (isHost && !hostListening) listenActions();
   if (r.meta.status === 'lobby') return renderLobby(players);
   pub = r.state ? JSON.parse(r.state) : null;
   if (isHost && !H) hostResume();
+  if (isHost && H) syncSeats(players);
   UI.showScreen('screen-game');
   renderGame();
 }
@@ -139,7 +169,7 @@ function renderLobby(players) {
   $('ol-players').innerHTML = [0, 1, 2, 3].map((s) => {
     const p = players[s];
     if (!p) return `<li class="bot"><span>🤖 ${BOTS[s - 1]?.[0] || 'Bot'}</span><span class="tag">kursi kosong → bot</span></li>`;
-    const tags = [s === 0 ? 'room master' : '', p.uid === net.uid ? 'kamu' : ''].filter(Boolean).join(' · ');
+    const tags = [s === 0 ? 'room master' : '', p.uid === net.uid ? 'kamu' : '', p.online === false ? 'offline' : ''].filter(Boolean).join(' · ');
     return `<li class="${p.uid === net.uid ? 'me' : ''}"><span>${escapeHTML(p.name)}</span><span class="tag">${tags}</span></li>`;
   }).join('');
   $('ol-hostbox').hidden = !isHost;
@@ -159,11 +189,36 @@ function listenActions() {
   unsubs.push(net.on(`rooms/${code}/actions`, (acts) => { if (acts) onActions(acts); }));
 }
 
+// Pemain yang terputus > 15 detik digantikan bot; kalau kembali (atau masuk dari perangkat lain), kursinya dikembalikan.
+const offlineTimers = {};
+function syncSeats(players) {
+  let changed = false;
+  for (let s = 1; s < 4; s++) {
+    const p = players[s];
+    const here = p && p.online !== false;
+    if (here) {
+      clearTimeout(offlineTimers[s]); delete offlineTimers[s];
+      if (H.humans[s] !== p.uid) { H.humans[s] = p.uid; H.names[s] = p.name; changed = true; }
+    } else if (H.humans[s] !== undefined && !offlineTimers[s]) {
+      offlineTimers[s] = setTimeout(() => {
+        delete offlineTimers[s];
+        const q = room?.players?.[s];
+        if (!H || (q && q.online !== false)) return;
+        UI.toast(`${H.names[s]} keluar — digantikan bot`, 2500);
+        delete H.humans[s];
+        H.names[s] = `${q?.name || BOTS[s - 1][0]} (bot)`;
+        publish(); pump();
+      }, 15000);
+    }
+  }
+  if (changed) { publish(); pump(); }
+}
+
 async function hostStart() {
   if (!isHost || room?.meta?.status !== 'lobby') return; // hanya room master, sekali
   const players = room.players || {};
   const humans = {};
-  for (let s = 0; s < 4; s++) if (players[s]) humans[s] = players[s].uid;
+  for (let s = 0; s < 4; s++) if (players[s] && (s === 0 || players[s].online !== false)) humans[s] = players[s].uid;
   const names = [0, 1, 2, 3].map((s) => players[s]?.name || BOTS[s - 1][0]);
   H = { match: newMatch('endless'), names, humans, round: null, busy: false };
   await net.update(`rooms/${code}/meta`, { status: 'playing' });
@@ -196,7 +251,7 @@ function publish() {
   const state = {
     names: H.names, roundNo: H.roundNo, reqId: reqId(),
     match: { chips: H.match.chips, handNo: H.match.handNo, roundWind: H.match.roundWind, dealer: H.match.dealer },
-    melds: r.melds, flowers: r.flowers, discards: r.discards, discardLog: r.discardLog,
+    melds: end ? r.melds : r.melds.map((ms) => ms.map((m) => (m.concealed ? { type: m.type, concealed: true, kind: null, tiles: [], from: m.from } : m))), flowers: r.flowers, discards: r.discards, discardLog: r.discardLog,
     handCounts: r.hands.map((h) => h.length), wallCount: r.wall.length, turn: r.turn, phase: r.phase,
     dealer: r.dealer, roundWind: r.roundWind, bonus: r.bonus, log: r.log.slice(-30), logLen: r.log.length,
     result: end ? r.result : null, hands: end ? r.hands : null,
@@ -207,7 +262,7 @@ function publish() {
   for (const [s, uid] of Object.entries(H.humans)) {
     const p = pend.get(Number(s));
     net.set(`priv/${code}/${uid}`, JSON.stringify({
-      hand: r.hands[s], drawn: r.turn === Number(s) ? r.drawn : null,
+      hand: r.hands[s], melds: r.melds[s], drawn: r.turn === Number(s) ? r.drawn : null,
       req: p ? { type: p.type, options: p.options } : null, reqId: p ? id : null,
     }));
   }
@@ -265,7 +320,7 @@ function displayRound() {
   const counts = rot(pub.handCounts);
   return {
     hands: [priv?.hand || [], ...[1, 2, 3].map((i) => new Array(counts[i]).fill(-1))],
-    melds: rot(pub.melds), flowers: rot(pub.flowers), discards: rot(pub.discards),
+    melds: rot(pub.melds).map((ms, i) => (i === 0 && priv?.melds ? priv.melds : ms)), flowers: rot(pub.flowers), discards: rot(pub.discards),
     discardLog: pub.discardLog.map((d) => ({ ...d, seat: rel(d.seat) })),
     wall: { length: pub.wallCount }, phase: pub.phase, turn: rel(pub.turn), drawn: priv?.drawn ?? null,
     dealer: rel(pub.dealer), roundWind: pub.roundWind, bonus: rot(pub.bonus),
