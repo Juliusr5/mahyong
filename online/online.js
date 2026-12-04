@@ -6,14 +6,14 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js?v=38';
-import { startTalk, toggleChat, toggleVoice } from './talk.js?v=38';
+import { connect, isLocal } from './net.js?v=39';
+import { startTalk, toggleChat, toggleVoice } from './talk.js?v=39';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '38'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '39'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -101,6 +101,7 @@ async function joinRoom(c) {
 }
 
 function enterRoom(c) {
+  ui.answered = null; ui.reqId = null; ui.req = null; lastRound = -1; lastLogLen = 0;
   code = c;
   unsubs.push(net.onConnected(() => { if (code === c && !document.hidden) markOnline(c); }));
   unsubs.push(startTalk(net, c, localStorage.getItem('mjonline.name') || 'Pemain'));
@@ -247,7 +248,8 @@ function newRound() {
   pump();
 }
 
-function reqId() { return `${H.match.handNo}-${H.round.log.length}`; }
+// unik per meja & per ronde: penanda giliran yang sudah dijawab di meja/ronde lain tidak boleh menyembunyikan giliran baru
+function reqId() { return `${code}-${H.roundNo}-${H.round.log.length}`; }
 
 function publish() {
   const r = H.round;
@@ -349,14 +351,14 @@ function renderGame() {
   if (pub.roundNo !== lastRound) { lastRound = pub.roundNo; lastLogLen = pub.logLen; UI.closeModal(); }
   const newEvents = pub.log.slice(Math.max(0, pub.log.length - (pub.logLen - lastLogLen)));
   lastLogLen = pub.logLen;
-  for (const e of newEvents) announce(e, fresh);
+  for (const e of newEvents) try { announce(e, fresh); } catch (err) { console.warn(err); } // suara gagal tidak boleh menghentikan tampilan
   ui.fresh = fresh;
   // tampilkan pilihan hanya kalau data pribadi cocok dengan giliran yang sedang berlaku di meja
   const valid = priv?.req && priv.reqId === pub.reqId && priv.reqId !== ui.answered;
   const newReq = valid && priv.reqId !== ui.reqId;
   ui.req = valid ? priv.req : null;
   if (valid) ui.reqId = priv.reqId;
-  if (newReq) { ui.selected = null; alertReq(ui.req); }
+  if (newReq) { ui.selected = null; try { alertReq(ui.req); } catch (err) { console.warn(err); } }
   UI.render(dr, dm, ui);
   renderActions();
   if (pub.phase === 'end' && pub.result && !UI.modalOpen()) showResult();
@@ -388,7 +390,9 @@ function alertReq(req) {
 
 function renderActions() {
   const req = ui.req;
-  if (!req) { UI.setActions(pub?.phase === 'end' ? '' : `<span class="waiting">Giliran ${pub && pub.turn !== mySeat ? escapeHTML(pub.names[pub.turn]) : ''}…</span>`); return; }
+  // akhir ronde: tombol tetap ada di bawah, jadi meja tidak macet kalau jendela hasil sempat tertutup
+  if (pub?.phase === 'end') return UI.setActions('<button class="btn" data-res>Lihat hasil</button>' + (isHost ? '<button class="btn gold" data-next>Ronde berikutnya</button>' : ''));
+  if (!req) { UI.setActions(`<span class="waiting">Giliran ${pub && pub.turn !== mySeat ? escapeHTML(pub.names[pub.turn]) : ''}…</span>`); return; }
   const o = req.options;
   const b = [];
   if (req.type === 'turn') {
@@ -465,9 +469,10 @@ function showResult() {
   UI.showModal(html);
 }
 
-$('modal').addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
   if (e.target.closest('[data-m=close]')) UI.closeModal();
-  if (e.target.closest('[data-next]') && isHost) { UI.closeModal(); net.push(`rooms/${code}/actions`, { uid: net.uid, next: true }); }
+  if (e.target.closest('[data-res]') && pub?.result) showResult();
+  if (e.target.closest('[data-next]') && isHost && pub?.phase === 'end') { UI.closeModal(); net.push(`rooms/${code}/actions`, { uid: net.uid, next: true }); }
 });
 
 // Tombol atas: menu (keluar meja) & suara

@@ -13,7 +13,7 @@ import { shanten } from './hand.js';
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Samakan dengan VERSION di sw.js agar mudah mengecek versi di HP.
-const APP_VERSION = '38';
+const APP_VERSION = '39';
 const SPEED = { lambat: 1800, normal: 1300, cepat: 900 };
 
 let settings = store.loadSettings();

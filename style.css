@@ -520,6 +520,12 @@ html, body { background: radial-gradient(ellipse at 50% 50%, var(--felt) 0%, var
 .opp-left .stand i, .opp-right .stand i { width: 15px; height: 8px; }
 .opp-left .stand b, .opp-right .stand b { margin: 3px 0 0; }
 .opp-right .stand b { order: -1; margin: 0 0 3px; }
+/* layar pendek (iPhone dengan bilah Safari): kolom samping tidak boleh melewati meja; kartu berdiri yang memendek */
+.opp-left, .opp-right { min-height: 0; overflow: hidden; padding-bottom: 8px; }
+.opp-left > *, .opp-right > * { flex-shrink: 0; }
+.opp-left > .stand, .opp-right > .stand { flex-shrink: 1; min-height: 0; }
+.opp-left .stand i, .opp-right .stand i { flex: 0 1 8px; min-height: 3px; }
+.opp-left .stand b, .opp-right .stand b { flex-shrink: 0; }
 .opp-top .backs { display: none; }
 
 /* jarak antar baris ikut ukuran kartu (agar penyusutan otomatis efektif) */
