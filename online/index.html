@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="Mahjong Alung">
   <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="../style.css?v=37">
-  <link rel="stylesheet" href="online.css?v=37">
+  <link rel="stylesheet" href="../style.css?v=38">
+  <link rel="stylesheet" href="online.css?v=38">
 </head>
 <body>
   <div id="sprite"></div>
@@ -59,6 +59,8 @@
       <button class="icon-btn" data-act="menu" aria-label="Menu">☰</button>
       <div class="round-info" id="round-info"></div>
       <button class="icon-btn" data-act="settings" aria-label="Pengaturan" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.3 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+      <button class="icon-btn talk-btn" data-act="chat" aria-label="Obrolan">💬<span class="badge" hidden></span></button>
+      <button class="icon-btn talk-btn" data-act="voice" aria-label="Nyalakan mikrofon (obrolan suara)">🎙<span class="badge" hidden></span></button>
       <button class="icon-btn" data-act="mute" id="btn-mute" aria-label="Suara">♪</button>
     </header>
     <div class="table">
@@ -88,9 +90,15 @@
       <div id="modal-body"></div>
     </div>
   </div>
+  <div id="chat" class="chat glass" role="dialog" aria-label="Obrolan" hidden>
+    <div class="chat-head"><b>Obrolan meja</b><button class="icon-btn" data-chat="close" aria-label="Tutup">✕</button></div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chat-quick" id="chat-quick"></div>
+    <form class="chat-form" id="chat-form"><input id="chat-input" class="ol-input" maxlength="120" placeholder="Tulis pesan…" autocomplete="off" enterkeyhint="send"><button class="btn gold">Kirim</button></form>
+  </div>
   <div id="toast" class="toast" aria-live="polite"></div>
   <div id="fx" aria-hidden="true"></div>
 
-  <script type="module" src="online.js?v=37"></script>
+  <script type="module" src="online.js?v=38"></script>
 </body>
 </html>

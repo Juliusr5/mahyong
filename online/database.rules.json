@@ -16,6 +16,18 @@
         },
         "actions": {
           ".write": "auth != null"
+        },
+        "chat": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+            ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 120 && newData.child('name').isString() && newData.child('name').val().length <= 20"
+          }
+        },
+        "voice": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          }
         }
       }
     },
@@ -24,6 +36,16 @@
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
           ".write": "auth != null && root.child('rooms').child($code).child('meta/host').val() === auth.uid"
+        }
+      }
+    },
+    "rtc": {
+      "$code": {
+        "$to": {
+          ".read": "auth != null && auth.uid === $to",
+          "$from": {
+            ".write": "auth != null && (auth.uid === $from || auth.uid === $to)"
+          }
         }
       }
     }

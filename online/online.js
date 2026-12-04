@@ -6,13 +6,14 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js?v=37';
+import { connect, isLocal } from './net.js?v=38';
+import { startTalk, toggleChat, toggleVoice } from './talk.js?v=38';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '37'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '38'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -102,6 +103,7 @@ async function joinRoom(c) {
 function enterRoom(c) {
   code = c;
   unsubs.push(net.onConnected(() => { if (code === c && !document.hidden) markOnline(c); }));
+  unsubs.push(startTalk(net, c, localStorage.getItem('mjonline.name') || 'Pemain'));
   const p = new URLSearchParams(location.search).get('p');
   history.replaceState(null, '', `?meja=${c}${isLocal() ? '&lokal=1' : ''}${p ? '&p=' + p : ''}`);
   unsubs.push(net.on(`rooms/${c}`, onRoom));
@@ -478,6 +480,8 @@ document.addEventListener('click', (e) => {
         <button class="btn gold" data-m="close">Kembali ke meja</button>
         <button class="btn" data-m="leave">${isHost ? 'Tutup meja (semua keluar)' : 'Keluar meja'}</button></div>`);
   }
+  if (b.dataset.act === 'chat') toggleChat();
+  if (b.dataset.act === 'voice') { Sound.unlock(); toggleVoice(); }
   if (b.dataset.act === 'mute') {
     const on = b.classList.toggle('off');
     Sound.configure({ sound: !on });
