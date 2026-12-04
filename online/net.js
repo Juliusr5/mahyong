@@ -52,8 +52,8 @@ function localNet() {
   const put = (db, p, v) => {
     const ks = p.split('/').filter(Boolean);
     let o = db;
-    for (const k of ks.slice(0, -1)) o = o[k] ??= {};
-    if (v === null || v === undefined) delete o[ks.at(-1)]; else o[ks.at(-1)] = JSON.parse(JSON.stringify(v));
+    for (const k of ks.slice(0, -1)) o = o[k] || (o[k] = {});
+    if (v === null || v === undefined) delete o[ks[ks.length - 1]]; else o[ks[ks.length - 1]] = JSON.parse(JSON.stringify(v));
   };
   const notify = () => { for (const s of subs) s(read()); }; // baca ulang tiap pelanggan: penulisan bersarang bisa terjadi di tengah
   ch.onmessage = notify;

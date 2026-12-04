@@ -26,7 +26,7 @@ const NOTE = {
 function kindsOf(str) {
   const out = [];
   for (const grp of str.split(' ')) {
-    const off = { b: 0, p: 9, m: 18, z: 27 }[grp.at(-1)];
+    const off = { b: 0, p: 9, m: 18, z: 27 }[grp[grp.length - 1]];
     for (const ch of grp.slice(0, -1)) out.push(off + Number(ch) - 1);
   }
   return out;

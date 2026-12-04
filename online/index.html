@@ -12,8 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="Mahjong Alung">
   <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="../style.css?v=40">
-  <link rel="stylesheet" href="online.css?v=40">
+  <link rel="stylesheet" href="../style.css?v=41">
+  <link rel="stylesheet" href="online.css?v=41">
 </head>
 <body>
   <div id="sprite"></div>
@@ -99,6 +99,16 @@
   <div id="toast" class="toast" aria-live="polite"></div>
   <div id="fx" aria-hidden="true"></div>
 
-  <script type="module" src="online.js?v=40"></script>
+  <!-- skrip biasa (jalan juga di browser lama): tampilkan error di layar, jangan diam saja -->
+  <script>
+    (function () {
+      function show(t) { var s = document.getElementById('ol-status'); if (s) { s.textContent = t; s.style.color = '#f0b0a8'; } }
+      window.addEventListener('error', function (e) { show('Error: ' + (e.message || 'gagal memuat') + '. Coba update iPhone/Android atau buka di Safari/Chrome terbaru.'); });
+      window.addEventListener('unhandledrejection', function (e) { show('Gagal: ' + ((e.reason && e.reason.message) || e.reason)); });
+      setTimeout(function () { if (!window.__olReady) show('Game tidak bisa berjalan di browser ini (terlalu lama). Update iOS/Android, atau buka link di Safari/Chrome terbaru — jangan dari dalam WhatsApp.'); }, 6000);
+    })();
+  </script>
+  <script nomodule>document.getElementById('ol-status').textContent = 'Browser ini terlalu lama untuk game ini. Update HP atau pakai Chrome/Safari terbaru.';</script>
+  <script type="module" src="online.js?v=41"></script>
 </body>
 </html>

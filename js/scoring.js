@@ -27,7 +27,7 @@ export function special(key, selfDrawn, extra = []) {
   const [name, ron, each] = PAYOUT[key];
   const items = [{ key, name, fan: selfDrawn ? 3 * each : ron }];
   let tot = items[0].fan, per = each;
-  for (const [k, n, r, e] of extra) { items.push({ key: k, name: n, fan: selfDrawn ? 3 * e : r }); tot += items.at(-1).fan; per += e; }
+  for (const [k, n, r, e] of extra) { items.push({ key: k, name: n, fan: selfDrawn ? 3 * e : r }); tot += items[items.length - 1].fan; per += e; }
   return { key, fan: tot, each: per, items };
 }
 

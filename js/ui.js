@@ -69,7 +69,7 @@ export function render(r, match, ui) {
     $('opp-' + s).innerHTML = s === 1 ? melds + stand + pinfo(r, match, s) : pinfo(r, match, s) + stand + melds + (s === 2 ? fl : '');
   }
   // tengah meja: semua buangan jadi satu, urut waktu, tumbuh dari tengah ke pinggir
-  const lastD = r.discardLog.at(-1);
+  const lastD = r.discardLog[r.discardLog.length - 1];
   const cur = lastD && !lastD.claimed && r.phase !== 'end' ? lastD : null;
   const pool = r.discardLog.filter((d) => !d.claimed).map((d) =>
     tile(d.tile, d === cur ? 'last-discard' + (ui.fresh?.discard === d.tile ? ' fresh' : '') : '')).join('');
