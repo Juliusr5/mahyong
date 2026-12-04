@@ -6,14 +6,14 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js?v=39';
-import { startTalk, toggleChat, toggleVoice } from './talk.js?v=39';
+import { connect, isLocal } from './net.js?v=40';
+import { startTalk, toggleChat, toggleVoice } from './talk.js?v=40';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '39'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '40'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -91,10 +91,10 @@ async function joinRoom(c) {
   if (seat === undefined && players[0]?.name.trim().toLowerCase() === name.toLowerCase()) return status('Nama ini dipakai room master. Buka dari aplikasi/perangkat yang dipakai untuk membuat meja.');
   if (seat === undefined && same !== undefined) { seat = same; await net.set(`rooms/${c}/players/${seat}`, { uid: net.uid, name: players[same].name, online: true }); }
   if (seat === undefined) {
-    if (meta.status !== 'lobby') return status('Permainan di meja ini sudah dimulai.');
-    seat = [0, 1, 2, 3].find((s) => !players[s]);
+    // juga saat permainan sudah berjalan: ambil kursi yang dimainkan bot (room master menyerahkannya)
+    seat = [1, 2, 3].find((s) => !players[s]);
     if (seat === undefined) return status('Meja sudah penuh (4 orang).');
-    await net.set(`rooms/${c}/players/${seat}`, { uid: net.uid, name });
+    await net.set(`rooms/${c}/players/${seat}`, { uid: net.uid, name, online: true });
   }
   Sound.say('Selamat bergabung');
   enterRoom(c);
