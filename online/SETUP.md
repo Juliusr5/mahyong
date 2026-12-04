@@ -43,8 +43,8 @@ Nilai-nilai ini memang aman ditaruh di kode yang publik; keamanannya dijaga oleh
    Room master memilih kesulitan bot lalu menekan **Mulai**.
 
 ## Catatan
-- HP room master yang menjalankan permainan dan bot. Kalau layar HP room master terkunci atau aplikasinya
-  ditutup, permainan berhenti sampai dibuka lagi (lalu tekan **Gabung** dengan kode yang sama).
+- HP room master yang menjalankan permainan dan bot. Kalau HP room master terputus lebih dari 20 detik,
+  pemain lain yang online otomatis menjadi room master dan permainan berlanjut (kursinya dimainkan bot sampai kembali).
 - Pemain yang tertutup aplikasinya bisa masuk lagi dengan kode yang sama dan melanjutkan.
 - Kecik di mode online berlaku per meja: semua mulai 300 Kecik, tanpa uang sungguhan.
 - Paket gratis Firebase (Spark) cukup untuk main ramai-ramai teman dan keluarga.

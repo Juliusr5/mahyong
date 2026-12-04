@@ -4,7 +4,7 @@
       "$code": {
         ".read": "auth != null",
         "meta": {
-          ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)"
+          ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid || (newData.child('host').val() === auth.uid && data.child('hostSeat').isString() && newData.child('hostSeat').isString() && root.child('rooms').child($code).child('players').child(newData.child('hostSeat').val()).child('uid').val() === auth.uid && root.child('rooms').child($code).child('players').child(data.child('hostSeat').val()).child('online').val() === false))"
         },
         "players": {
           "$seat": {
@@ -47,6 +47,12 @@
             ".write": "auth != null && (auth.uid === $from || auth.uid === $to)"
           }
         }
+      }
+    },
+    "secret": {
+      "$code": {
+        ".read": "auth != null && root.child('rooms').child($code).child('meta/host').val() === auth.uid",
+        ".write": "auth != null && root.child('rooms').child($code).child('meta/host').val() === auth.uid"
       }
     }
   }
