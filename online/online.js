@@ -6,13 +6,13 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js?v=36';
+import { connect, isLocal } from './net.js?v=37';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '36'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '37'; // samakan dengan versi game utama agar mudah dicek di HP
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;

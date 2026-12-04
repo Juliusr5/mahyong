@@ -1,4 +1,7 @@
 /* Tambahan khusus versi online (lobby & ruang tunggu) */
+/* ruang tunggu: di tengah layar, tidak tertutup jam/baterai iPhone, bisa digeser kalau tinggi */
+#screen-lobby { padding: max(calc(var(--sat) + 8px), 16px) 16px calc(var(--sab) + 16px); overflow-y: auto; }
+#screen-lobby .menu-card { margin: auto; }
 .ol-label { display: block; text-align: left; font-size: 13px; color: var(--muted); margin: 4px 2px 4px; }
 .ol-input {
   width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 17px;

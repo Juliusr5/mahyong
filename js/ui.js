@@ -68,11 +68,15 @@ export function render(r, match, ui) {
     const melds = r.melds[s].length ? `<div class="omelds">${r.melds[s].map((m, i) => meldHTML(m, ui.fresh?.meld === `${s}:${i}`, r.phase !== 'end')).join('')}</div>` : '';
     $('opp-' + s).innerHTML = s === 1 ? melds + stand + pinfo(r, match, s) : pinfo(r, match, s) + stand + melds + (s === 2 ? fl : '');
   }
-  // tengah meja: semua buangan jadi satu, urut waktu, tumbuh dari tengah ke pinggir
+  // tengah meja: buangan digabung per jenis (urut Bambu, Karakter, Lingkaran, kehormatan) + angka jumlahnya,
+  // supaya kartunya sedikit dan bisa besar. Urutan waktu lengkap ada di jendela "perbesar".
   const lastD = r.discardLog.at(-1);
   const cur = lastD && !lastD.claimed && r.phase !== 'end' ? lastD : null;
-  const pool = r.discardLog.filter((d) => !d.claimed).map((d) =>
-    tile(d.tile, d === cur ? 'last-discard' + (ui.fresh?.discard === d.tile ? ' fresh' : '') : '')).join('');
+  const counts = new Map();
+  for (const d of r.discardLog) if (!d.claimed) counts.set(kindOf(d.tile), (counts.get(kindOf(d.tile)) || 0) + 1);
+  const curK = cur ? kindOf(cur.tile) : -1;
+  const pool = [...counts].sort((a, b) => a[0] - b[0]).map(([k, n]) =>
+    `<div class="pt">${tileK(k, k === curK ? 'last-discard' + (ui.fresh?.discard === cur.tile ? ' fresh' : '') : '', `aria-label="${tileName(k)}${n > 1 ? `, ${n} kartu` : ''}"`)}${n > 1 ? `<b class="pcnt">${n}</b>` : ''}</div>`).join('');
   const strip = cur
     ? `${tile(cur.tile, ui.fresh?.discard === cur.tile ? 'fresh' : '')}<span><b>${tileName(kindOf(cur.tile))}</b><br>dari ${PLAYERS[cur.seat].name}</span>`
     : `<span>Putaran <b>${WIND_NAMES[r.roundWind]}</b></span>`;
@@ -93,13 +97,14 @@ export function fitRivers() { const p = $('pool'); if (p) fitRiver(p); }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitRivers());
 
 function fitRiver(el) {
-  const tiles = [...el.querySelectorAll('.tile')];
-  tiles.forEach((t) => t.style.removeProperty('--w'));
-  if (!tiles.length) return;
+  el.style.removeProperty('--w');
+  if (!el.children.length) return;
   // Simulasikan penyusunan baris (set terbuka tidak terpotong; kong bisa jadi 2 baris di area sempit),
   // lalu cari ukuran kartu terbesar yang muat. Tidak bergantung pada pengukuran ulang tata letak.
   const base = parseFloat(getComputedStyle(el).getPropertyValue('--w')) || 20;
-  const W = el.clientWidth, H = el.clientHeight;
+  const cs = getComputedStyle(el);
+  const W = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const H = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   const items = [...el.children].map((ch) => (ch.classList.contains('rmeld') ? { meld: ch.querySelectorAll('.tile').length } : { meld: 0 }));
   const height = (w) => {
     const rowH = w * 1.36 + w * 0.14;
@@ -117,9 +122,10 @@ function fitRiver(el) {
     }
     return total + lineH;
   };
-  let w = base;
+  // mulai dari kartu besar (maks 2,4× ukuran dasar / 72px), kecilkan sampai muat
+  let w = Math.min(72, base * 2.4);
   while (w > 10 && height(w) > H - 2) w -= 0.5;
-  if (w < base) tiles.forEach((t) => t.style.setProperty('--w', w + 'px'));
+  el.style.setProperty('--w', w + 'px');
 }
 
 export function renderHand(r, ui) {
