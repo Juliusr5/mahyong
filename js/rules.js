@@ -94,10 +94,11 @@ export class Round {
     return false;
   }
 
-  // Setelah kong: bonus kong, dan kong ketiga = langsung menang. from = pemberi (kong dari buangan) atau null.
-  _kongDone(s, from) {
+  // Setelah kong: bonus kong, dan kong ketiga = langsung menang. from = pemberi (kong dari buangan) atau null;
+  // added = kong tambahan (bong + 1 kartu sendiri), selain itu kong tertutup.
+  _kongDone(s, from, added = false) {
     if (from !== null) this._pay(s, [from], BONUS.kongGiven, 'kong');
-    else this._pay(s, this._others(s), BONUS.kongSelf, 'kong');
+    else this._pay(s, this._others(s), added ? BONUS.kongAdded : BONUS.kongConcealed, 'kong');
     if (this.melds[s].filter((m) => m.type === 'kong').length === 3) {
       this._finishWin(s, from, special('threeKong', from === null), null);
       return true;
@@ -278,7 +279,7 @@ export class Round {
       m.type = 'kong';
       m.tiles.push(tile);
       this.log.push({ seat: from, type: 'kong', kind: k, added: true });
-      if (this._kongDone(from, null)) return;
+      if (this._kongDone(from, null, true)) return;
       this.flags.afterKong = true;
       return this._draw(from, true);
     }

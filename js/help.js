@@ -52,7 +52,7 @@ export function helpHTML(tileK) {
   <p>Semua pemain mulai dengan <b>${START_CHIPS} Kecik</b>. Angka di daftar bawah: <b>dari buangan</b> (hanya pembuang yang bayar) / <b>cu mo</b> (tiap lawan bayar, ×3).</p>
   <ul class="fan-list">
     <li><span>Bonus tangan sisa 1 kartu</span><b>+${BONUS.single[0]} / ${BONUS.single[1]}×3</b></li>
-    <li><span>Bonus kong (saat terjadi)</span><b>pemberi ${BONUS.kongGiven} / ${BONUS.kongSelf}×3</b></li>
+    <li><span>Bonus kong (saat terjadi)</span><b>pemberi ${BONUS.kongGiven} / tertutup ${BONUS.kongConcealed}×3 / tambahan ${BONUS.kongAdded}×3</b></li>
     <li><span>Bonus 1 set bunga (saat terjadi)</span><b>${BONUS.flowerSet}×3</b></li>
   </ul>
   <p>Bonus kong dan set bunga langsung dibayar walau ronde akhirnya seri. Seri (dinding habis): tidak ada bayaran lain. Bandar tetap bandar kalau menang atau seri.</p>

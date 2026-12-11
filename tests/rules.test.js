@@ -221,15 +221,15 @@ test('bonus kong dibayar langsung & kong ketiga langsung menang', () => {
   r.wall = r.wall.filter((t) => !used.has(t) && kindOf(t) < 34);
   r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true };
   r.act(0, { type: 'kong', kind: kinds('1b')[0] });
-  assert.deepEqual(r.bonus, [6, -2, -2, -2]);
+  assert.deepEqual(r.bonus, [12, -4, -4, -4]);
   r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true }; r._opts = null;
   r.act(0, { type: 'kong', kind: kinds('2b')[0] });
   r.phase = 'turn'; r.turn = 0; r.flags = { selfDraw: true }; r._opts = null;
   r.act(0, { type: 'kong', kind: kinds('3b')[0] });
   assert.equal(r.phase, 'end');
   assert.equal(r.result.score.key, 'threeKong');
-  // 3 bonus kong (6 x 3 = 18) + cu mo tiga kong (45 x 3 = 135)
-  assert.deepEqual(r.result.payments, [153, -51, -51, -51]);
+  // 3 bonus kong tertutup (12 x 3 = 36) + cu mo tiga kong (45 x 3 = 135)
+  assert.deepEqual(r.result.payments, [171, -57, -57, -57]);
 });
 
 test('set bunga dapat bonus langsung, tujuh bunga langsung menang', () => {

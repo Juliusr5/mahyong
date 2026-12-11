@@ -19,8 +19,8 @@ export const PAYOUT = {
   jiTueJaoIt: ['Ji tue jao it (kembar 7 satu jenis)', 100, 60],
   sevenFlowers: ['Tujuh bunga', 0, 45],
 };
-// Bonus: tangan sisa 1 kartu (dari buangan / tiap orang), kong (pemberi / tiap orang), set bunga (tiap orang).
-export const BONUS = { single: [15, 5], kongGiven: 5, kongSelf: 2, flowerSet: 4 };
+// Bonus: tangan sisa 1 kartu (dari buangan / tiap orang), kong (pemberi / tertutup tiap orang / tambahan tiap orang), set bunga (tiap orang).
+export const BONUS = { single: [15, 5], kongGiven: 6, kongConcealed: 4, kongAdded: 2, flowerSet: 4 };
 
 // Hasil penilaian untuk satu pola tertentu (juga dipakai untuk menang langsung: tiga kong, tujuh bunga).
 export function special(key, selfDrawn, extra = []) {
