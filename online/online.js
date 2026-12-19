@@ -6,14 +6,18 @@ import { kindOf, tileName } from '../js/tiles.js';
 import * as UI from '../js/ui.js';
 import * as Sound from '../js/sound.js';
 import { decide } from '../js/bot/brain.js';
-import { connect, isLocal } from './net.js?v=42';
-import { startTalk, toggleChat, toggleVoice } from './talk.js?v=42';
+import { connect, isLocal } from './net.js?v=44';
+import { startTalk, toggleChat, toggleVoice } from './talk.js?v=44';
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOTS = [['Pak Agus', 'agresif'], ['Pak Wawan', 'seimbang'], ['Pak Roti', 'hati-hati']];
 const BOT_DELAY = 1100;
-const ONLINE_VERSION = '42'; // samakan dengan versi game utama agar mudah dicek di HP
+const ONLINE_VERSION = '44'; // samakan dengan versi game utama agar mudah dicek di HP
+// Privasi: data meja di server hanya ada selama meja dipakai. Meja dihapus seluruhnya (termasuk chat) saat ditutup
+// atau ditinggal semua pemain; meja yang terbengkalai (room master tidak aktif > 1 jam) dihapus oleh pengunjung berikutnya.
+const IDLE_MS = 60 * 60 * 1000;
+const HEARTBEAT_MS = 5 * 60 * 1000;
 
 let net = null, code = null, room = null, mySeat = -1, isHost = false;
 let pub = null, priv = null;
@@ -26,6 +30,10 @@ document.body.classList.add('big'); // kartu besar seperti game utama
 document.addEventListener('pointerdown', () => Sound.unlock(), { passive: true });
 $('ol-name').value = localStorage.getItem('mjonline.name') || '';
 const urlCode = new URLSearchParams(location.search).get('meja');
+// cadangan permainan room master di HP ini: hanya untuk meja yang sedang dibuka, sisanya dibuang
+try {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('mjonline.host.') && k !== 'mjonline.host.' + (urlCode || '').toUpperCase()) localStorage.removeItem(k);
+} catch { /* abaikan */ }
 if (urlCode) $('ol-code').value = urlCode.toUpperCase();
 status(isLocal() ? 'Mode uji lokal (Firebase belum diatur): buka beberapa tab untuk mencoba.' : '');
 $('ol-version').textContent = 'Versi ' + ONLINE_VERSION;
@@ -45,9 +53,55 @@ async function ensureNet() {
     const slow = new Promise((_, no) => setTimeout(() => no(new Error('Tidak bisa tersambung ke server. Cek internet, atau buka link di Safari/Chrome (bukan dari dalam WhatsApp), lalu coba lagi.')), 15000));
     net = await Promise.race([netP, slow]);
     status(isLocal() ? 'Mode uji lokal.' : '');
+    sweep();
   }
   return net;
 }
+
+// Hapus seluruh data satu meja di server (sekaligus, satu kali tulis). h = kelompok jam meja di idle/.
+function wipe(c, h) {
+  const u = { [`rooms/${c}`]: null, [`priv/${c}`]: null, [`secret/${c}`]: null, [`rtc/${c}`]: null, [`expiry/${c}`]: null };
+  if (h != null) u[`idle/${h}/${c}`] = null;
+  return net.update('', u);
+}
+
+// Meja terbengkalai. Tiap meja aktif tercatat di idle/<jam>/<kode>; room master memindahkannya ke jam terbaru tiap 5 menit.
+// Satu kelompok jam baru bisa dibaca kalau sudah > 1 jam tidak ditulisi (aturan Firebase), jadi isinya hanya meja yang
+// room masternya sudah lama tidak aktif; kode meja yang masih dipakai tidak pernah terlihat orang lain.
+// Siapa pun yang membuka halaman ini menghapus meja-meja itu, mulai dari jam yang tercatat di sweep/.
+const hourNow = () => Math.floor(net.serverNow() / 3600000);
+async function sweep() {
+  try {
+    const H = hourNow();
+    let from = await net.get('sweep');
+    if (typeof from !== 'number' || from < H - 24 * 14) from = H - 48;
+    let done = from;
+    for (let h = from; h <= H - 2 && h < from + 48; h++) {
+      let b;
+      try { b = await net.get(`idle/${h}`); } catch { break; } // kelompok ini masih dipakai: lanjutkan lain kali
+      for (const c of Object.keys(b || {})) {
+        if (c === '_t') continue;
+        await wipe(c, h).catch(() => net.remove(`idle/${h}/${c}`)).catch((e) => console.warn('gagal menghapus meja lama', c, e));
+      }
+      if (b) await net.remove(`idle/${h}/_t`).catch(() => {});
+      done = h + 1;
+    }
+    if (done > from) await net.set('sweep', done);
+  } catch (err) { console.warn('pembersihan meja lama dilewati', err); }
+}
+
+// Room master menandai meja masih aktif (waktu server); dipakai untuk menghapus meja terbengkalai.
+function touch(c = code, prev = room?.meta?.idleH) {
+  if (!net || !c || (c === code && !isHost && room)) return Promise.resolve();
+  const h = hourNow();
+  const u = { [`expiry/${c}`]: net.now, [`idle/${h}/${c}`]: true, [`idle/${h}/_t`]: net.now };
+  if (prev !== h) {
+    u[`rooms/${c}/meta/idleH`] = h;
+    if (prev != null) u[`idle/${prev}/${c}`] = null;
+  }
+  return net.update('', u).catch((e) => console.warn('penanda meja aktif gagal', e));
+}
+setInterval(() => touch(), HEARTBEAT_MS);
 
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-ol]');
@@ -81,6 +135,7 @@ async function createRoom() {
   while (await net.get(`rooms/${c}/meta`));
   await net.set(`rooms/${c}/meta`, { host: net.uid, hostSeat: '0', status: 'lobby', level: 'sedang', created: Date.now() });
   await net.set(`rooms/${c}/players/0`, { uid: net.uid, name });
+  await touch(c, null);
   Sound.say('Meja dibuat');
   enterRoom(c);
 }
@@ -91,7 +146,7 @@ async function joinRoom(c) {
   if (!/^[A-Z0-9]{4}$/.test(c)) return status('Kode meja harus 4 huruf/angka.');
   await ensureNet();
   const meta = await net.get(`rooms/${c}/meta`);
-  if (!meta || meta.status === 'closed') return status('Meja tidak ditemukan.');
+  if (!meta || meta.status === 'closed') return status('Meja tidak ditemukan (mungkin sudah ditutup).');
   const players = (await net.get(`rooms/${c}/players`)) || {};
   let seat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid);
   // orang yang sama dari perangkat/aplikasi lain (mis. Safari vs ikon layar utama): ambil alih kursinya
@@ -116,8 +171,9 @@ function enterRoom(c) {
   unsubs.push(startTalk(net, c, localStorage.getItem('mjonline.name') || 'Pemain'));
   const p = new URLSearchParams(location.search).get('p');
   history.replaceState(null, '', `?meja=${c}${isLocal() ? '&lokal=1' : ''}${p ? '&p=' + p : ''}`);
-  unsubs.push(net.on(`rooms/${c}`, onRoom));
-  unsubs.push(net.on(`priv/${c}/${net.uid}`, (v) => { priv = v ? JSON.parse(v) : null; renderGame(); }));
+  // hanya pemain yang duduk di meja boleh membaca isi meja (termasuk chat); kalau tidak lagi, meja ditinggalkan
+  unsubs.push(net.on(`rooms/${c}`, onRoom, () => lostRoom()));
+  unsubs.push(net.on(`priv/${c}/${net.uid}`, (v) => { priv = v ? JSON.parse(v) : null; renderGame(); }, () => {}));
 }
 
 // Lapor 'masih terhubung'; saat HP terputus/aplikasi ditutup, server menandai offline otomatis.
@@ -126,8 +182,10 @@ async function markOnline(c) {
   const s = [0, 1, 2, 3].find((x) => players[x]?.uid === net.uid);
   if (s === undefined) return;
   await net.update(`rooms/${c}/players/${s}`, { online: true });
-  net.updateOnDisconnect(`rooms/${c}/players/${s}`, { online: false });
+  dcPath = `rooms/${c}/players/${s}`;
+  net.updateOnDisconnect(dcPath, { online: false });
 }
+let dcPath = null; // penanda offline otomatis yang terpasang di server; dibatalkan saat keluar meja
 
 function share() {
   const url = `${location.origin}${location.pathname}?meja=${code}`;
@@ -136,45 +194,85 @@ function share() {
   else navigator.clipboard?.writeText(`${text} ${url}`).then(() => UI.toast('Link disalin'));
 }
 
-function kicked() {
-  unsubs.splice(0).forEach((u) => u());
-  code = null; room = null; pub = null; priv = null; H = null; mySeat = -1;
-  UI.closeModal();
-  UI.showScreen('screen-menu');
-}
-
 let leaving = false;
 async function leave() {
+  if (!code || leaving) return;
   leaving = true;
+  const c = code, seat = mySeat, players = room?.players || {}, st = room?.meta?.status, idleH = room?.meta?.idleH;
   // room master keluar di tengah permainan: serahkan meja ke pemain lain yang masih online (meja tidak ditutup)
-  const heir = isHost && room?.meta?.status === 'playing' ? nextHost(room.players || {}, mySeat) : undefined;
-  if (heir !== undefined) {
-    if (H) publish();
-    await net.update(`rooms/${code}/players/${mySeat}`, { online: false });
-    await net.update(`rooms/${code}/meta`, { host: room.players[heir].uid, hostSeat: String(heir) });
-  } else if (isHost) await net.update(`rooms/${code}/meta`, { status: 'closed' });
-  else if (room?.meta?.status === 'lobby' && mySeat >= 0) await net.remove(`rooms/${code}/players/${mySeat}`);
-  else if (mySeat >= 0) await net.update(`rooms/${code}/players/${mySeat}`, { online: false });
-  unsubs.splice(0).forEach((u) => u());
-  code = null; room = null; pub = null; priv = null; H = null;
-  history.replaceState(null, '', location.pathname);
+  const heir = isHost && st === 'playing' ? nextHost(players, seat) : undefined;
+  const others = [0, 1, 2, 3].some((s) => s !== seat && players[s] && players[s].online !== false);
+  if (heir !== undefined && H) publish();
+  const wasHost = isHost;
+  stopListening();
+  try {
+    if (dcPath) await net.cancelOnDisconnect(dcPath);
+    dcPath = null;
+    if (heir !== undefined) {
+      await net.update(`rooms/${c}/players/${seat}`, { online: false });
+      await net.update(`rooms/${c}/meta`, { host: players[heir].uid, hostSeat: String(heir) });
+    } else if (wasHost || (seat >= 0 && !others)) await wipe(c, idleH); // meja selesai: hapus semua datanya, termasuk chat
+    else if (st === 'lobby' && seat >= 0) await net.remove(`rooms/${c}/players/${seat}`);
+    else if (seat >= 0) await net.update(`rooms/${c}/players/${seat}`, { online: false });
+  } catch (err) { console.warn('gagal keluar dengan rapi', err); }
+  await forgetLocal(c);
+  history.replaceState(null, '', homeUrl());
   UI.showScreen('screen-menu');
   leaving = false;
 }
 
+// Meja hilang dari bawah kaki: ditutup/dihapus, atau kursiku diambil dari perangkat lain.
+async function lostRoom() {
+  if (!code || leaving) return;
+  leaving = true;
+  const c = code;
+  stopListening();
+  let msg = 'Meja sudah ditutup';
+  try { if (await net.get(`rooms/${c}/meta`)) msg = 'Kamu masuk dari perangkat lain'; } catch { /* abaikan */ }
+  try { if (dcPath) await net.cancelOnDisconnect(dcPath); } catch { /* abaikan */ }
+  dcPath = null;
+  await forgetLocal(c);
+  UI.closeModal();
+  UI.toast(msg, 2500);
+  history.replaceState(null, '', homeUrl());
+  UI.showScreen('screen-menu');
+  leaving = false;
+}
+
+// alamat tanpa kode meja (mode uji lokal & pemain uji tetap dipertahankan)
+function homeUrl() {
+  const p = new URLSearchParams(location.search).get('p');
+  const q = [isLocal() ? 'lokal=1' : '', p ? 'p=' + p : ''].filter(Boolean).join('&');
+  return location.pathname + (q ? '?' + q : '');
+}
+
+function stopListening() {
+  unsubs.splice(0).forEach((u) => u());
+  dropHost();
+  clearTimeout(hostTimer); hostTimer = null;
+}
+
+// Bersihkan semua yang tersisa di HP ini dan hapus akun anonim (meja berikutnya memakai identitas baru).
+async function forgetLocal(c) {
+  try { localStorage.removeItem('mjonline.host.' + c); } catch { /* abaikan */ }
+  code = null; room = null; pub = null; priv = null; H = null; mySeat = -1; isHost = false;
+  const n = net;
+  net = null; netP = null;
+  try { await n?.forget(); } catch (err) { console.warn(err); }
+}
+
 function onRoom(r) {
+  if (!r || !r.meta || r.meta.status === 'closed') return lostRoom();
   room = r;
-  if (!r || !r.meta) return;
-  if (r.meta.status === 'closed') { UI.toast('Room master menutup meja', 2000); leave(); return; }
   const players = r.players || {};
-  const wasSeated = mySeat >= 0;
   mySeat = [0, 1, 2, 3].find((s) => players[s]?.uid === net.uid) ?? -1;
-  if (wasSeated && mySeat < 0) { UI.toast('Kamu masuk dari perangkat lain', 2500); kicked(); return; }
+  if (mySeat < 0) return lostRoom();
   // perangkat lama yang terputus bisa menandai kursi ini offline; selama aku masih membuka game, tandai online lagi
   if (mySeat >= 0 && players[mySeat].online === false && !document.hidden && !leaving) net.update(`rooms/${code}/players/${mySeat}`, { online: true });
   const wasHost = isHost;
   isHost = r.meta.host === net.uid;
   if (wasHost && !isHost) dropHost(); // room master sudah pindah ke perangkat lain
+  if (!wasHost && isHost) touch();
   if (!wasHost && isHost && r.meta.status === 'playing') UI.toast('Kamu sekarang room master', 2500);
   ui.level = r.meta.level || 'sedang';
   if (isHost && !hostListening) listenActions();
@@ -353,12 +451,14 @@ function publish() {
 async function pump() {
   if (!H || H.busy) return;
   H.busy = true;
+  const me = H; // keluar meja / pindah room master di tengah jalan: berhenti
   try {
-    while (H.round.phase !== 'end') {
+    while (H === me && H.round.phase !== 'end') {
       const pend = H.round.pending();
       const bots = pend.filter((p) => !isHuman(p.seat));
       if (!bots.length) break; // tunggu jawaban pemain manusia
       if (H.round.phase === 'turn') await sleep(BOT_DELAY);
+      if (H !== me) return;
       if (H.round.pending()[0]?.seat !== bots[0].seat && H.round.phase === 'turn') continue;
       for (const p of bots) {
         if (H.round.phase === 'end' || !H.round.pending().some((q) => q.seat === p.seat)) continue;
@@ -368,6 +468,7 @@ async function pump() {
       publish();
       if (H.round.phase === 'claim' && H.round.claim && H.round.claim.opts.size) await sleep(250);
     }
+    if (H !== me) return;
     if (H.round.phase === 'end' && !H.round.result.applied) {
       applyResult(H.match, H.round.result);
       H.round.result.applied = true;
@@ -376,7 +477,7 @@ async function pump() {
   } catch (err) {
     console.error('bot macet', err);
   } finally {
-    if (H) H.busy = false;
+    me.busy = false;
   }
 }
 // jaring pengaman: kalau ada giliran bot yang tertinggal (mis. timer tertunda di latar belakang), jalankan lagi

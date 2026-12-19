@@ -22,7 +22,9 @@ Selama Firebase belum diatur, halaman online berjalan dalam **mode uji lokal**
 2. Lokasi: **Singapore (asia-southeast1)** (paling dekat ke Indonesia) → **Next**.
 3. Pilih **Start in locked mode** → **Enable**.
 4. Buka tab **Rules**, hapus isinya, tempel seluruh isi file `online/database.rules.json`, lalu **Publish**.
-   Aturan ini memastikan kartu di tangan tiap pemain hanya bisa dibaca oleh pemiliknya.
+   Aturan ini memastikan kartu di tangan tiap pemain hanya bisa dibaca oleh pemiliknya, isi meja (termasuk chat)
+   hanya bisa dibaca pemain yang duduk di meja itu, dan meja yang sudah selesai boleh dihapus.
+   **Setiap kali file ini berubah, tempel dan Publish ulang.**
 
 ## 4. Ambil konfigurasi
 1. Klik ikon roda gigi di kiri atas → **Project settings**.
@@ -45,9 +47,23 @@ Nilai-nilai ini memang aman ditaruh di kode yang publik; keamanannya dijaga oleh
 ## Catatan
 - HP room master yang menjalankan permainan dan bot. Kalau HP room master terputus lebih dari 20 detik,
   pemain lain yang online otomatis menjadi room master dan permainan berlanjut (kursinya dimainkan bot sampai kembali).
-- Pemain yang tertutup aplikasinya bisa masuk lagi dengan kode yang sama dan melanjutkan.
+- Pemain yang tertutup aplikasinya bisa masuk lagi dengan kode yang sama dan melanjutkan (selama meja belum 1 jam ditinggal).
 - Kecik di mode online berlaku per meja: semua mulai 300 Kecik, tanpa uang sungguhan.
 - Paket gratis Firebase (Spark) cukup untuk main ramai-ramai teman dan keluarga.
+
+## Privasi: tidak ada data yang disimpan
+- Data meja (nama pemain, kartu, chat) hanya ada di server **selama meja dipakai**.
+- Meja dihapus seluruhnya, termasuk chat, saat room master menutup meja atau pemain terakhir keluar.
+- Meja yang ditinggal begitu saja (semua menutup aplikasi) dihapus otomatis setelah **1 jam** tidak aktif,
+  oleh siapa pun yang membuka halaman online berikutnya.
+- Obrolan suara langsung antar-HP (WebRTC, terenkripsi) dan tidak pernah direkam.
+- Login anonim tidak memakai nama/email; akunnya dihapus saat pemain keluar meja.
+- Yang tersisa di server hanya penanda jam kosong (`idle/<jam>/_t`) dan `sweep` (angka jam), tanpa data pemain.
+- Di HP sendiri (tidak dikirim ke mana pun): nama terakhir yang diketik, pengaturan & progres game offline.
+
+**Sekali saja setelah memperbarui ke versi 44:** data meja dari versi lama tidak ikut terhapus otomatis.
+Buka **Realtime Database → Data**, lalu hapus node `rooms`, `priv`, `secret`, dan `rtc` (ikon ⋮ → Delete).
+Akun anonim lama bisa dihapus di **Authentication → Users** (tidak berisi nama/email, hanya ID acak).
 
 ## Uji tanpa Firebase
 Buka `online/?lokal=1` di beberapa tab browser yang sama (tambahkan `&p=a`, `&p=b` agar tiap tab dianggap pemain berbeda).

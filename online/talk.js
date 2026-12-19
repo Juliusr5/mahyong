@@ -15,7 +15,7 @@ let T = null; // keadaan obrolan meja yang sedang dibuka
 export function startTalk(net, code, myName) {
   stopTalk();
   T = { net, code, myName, unsubs: [], seen: null, unread: 0, voice: null };
-  T.unsubs.push(net.on(`rooms/${code}/chat`, onChat));
+  T.unsubs.push(net.on(`rooms/${code}/chat`, onChat, () => {})); // berhenti sendiri kalau meja dihapus
   renderVoiceBtn();
   return stopTalk;
 }
@@ -93,8 +93,8 @@ export async function toggleVoice() {
   const me = `rooms/${code}/voice/${net.uid}`;
   await net.set(me, T.myName.slice(0, 20));
   net.dropOnDisconnect(me);
-  V.unsubs.push(net.on(`rooms/${code}/voice`, (v) => T?.voice === V && syncPeers(v || {})));
-  V.unsubs.push(net.on(`rtc/${code}/${net.uid}`, (v) => T?.voice === V && onSignal(v || {})));
+  V.unsubs.push(net.on(`rooms/${code}/voice`, (v) => T?.voice === V && syncPeers(v || {}), () => {}));
+  V.unsubs.push(net.on(`rtc/${code}/${net.uid}`, (v) => T?.voice === V && onSignal(v || {}), () => {}));
   renderVoiceBtn();
   UI.toast('Mikrofon nyala — teman yang juga menyalakan 🎙 bisa mendengarmu', 3000);
 }
